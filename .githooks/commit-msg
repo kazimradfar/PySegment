@@ -1,0 +1,9 @@
+#!/bin/sh
+# Keeps commit messages in the author's own words: removes tool-added trailer lines.
+# Turned on by: git config core.hooksPath .githooks
+msg="$1"
+tmp="$msg.clean"
+grep -v -i -E '^(co-authored-by:|[a-z-]+-session: *https?://)|generated with \[' "$msg" > "$tmp"
+# drop trailing empty lines left behind
+awk 'NF {for (i = 0; i < blank; i++) print ""; blank = 0; print; next} {blank++}' "$tmp" > "$msg"
+rm -f "$tmp"
