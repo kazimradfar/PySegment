@@ -5,7 +5,7 @@ Two folder layouts are recognised when a folder is opened:
 * generic   <folder>/<case>/<image files or DICOM folders>, masks are files whose name contains
             mask / seg / label / roi (or that sit in a masks/ subfolder). Reader masks are saved as
             <case>/masks/<structure>_<reader>.nii.gz.
-* PROSPeR   <folder>/data/nifti/<case>/PET_SUV.nii.gz, CT.nii.gz and <folder>/data/masks/<case>/*.nii.gz;
+* PyPredict   <folder>/data/nifti/<case>/PET_SUV.nii.gz, CT.nii.gz and <folder>/data/masks/<case>/*.nii.gz;
             reader masks are tumor_mask_<reader>.nii.gz (the layout of the PSMA PET pipeline).
 
 The project is remembered in <folder>/rsw_project.json (relative paths, so the folder can be moved).
@@ -130,7 +130,7 @@ def _scan_generic_case(root: Path, folder: Path) -> Case | None:
 def scan(root: str | Path) -> Project:
     root = Path(root).resolve()
     nifti = root / "data" / "nifti"
-    if nifti.is_dir():                                     # PROSPeR / PSMA pipeline layout
+    if nifti.is_dir():                                     # PyPredict / PSMA pipeline layout
         cases = []
         for d in sorted(p for p in nifti.iterdir() if p.is_dir()):
             images = {stem(f): f.relative_to(root).as_posix() for f in sorted(d.iterdir()) if is_image_file(f)}

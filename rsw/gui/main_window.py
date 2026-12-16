@@ -481,7 +481,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self.r_method.addItems(["PyRadiomics (default)", "IBSI (grid centres aligned, mask interpolated)"])
         self.r_method.setToolTip(
             "How the image and mask are resampled before the features. PyRadiomics: as in earlier PySegment "
-            "versions and the PROSPeR pipeline. IBSI: the grid and the mask interpolation of the IBSI reference "
+            "versions and the PyPredict pipeline. IBSI: the grid and the mask interpolation of the IBSI reference "
             "manual (validated against the IBSI chest CT reference values; see validation/ibsi1); with IBSI the LoG "
             "filter is also computed as IBSI 2 defines it (exact kernel, no sigma^2 scaling; validation/ibsi2). The two give "
             "slightly different values; use one method for a whole study.")

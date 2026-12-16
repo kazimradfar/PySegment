@@ -23,7 +23,7 @@ Research use only – not a medical device.
 * **Generic**: `<folder>/<case>/` with image files or DICOM folders; masks are files whose name contains
   `mask`, `seg`, `label`, `roi` or `lesion`, or files in `<case>/masks/`. A mask whose name contains `auto`
   is the starting point for readers. Reader masks: `<case>/masks/<structure>_<reader>.nii.gz`.
-* **PROSPeR / PSMA pipeline**: `data/nifti/<case>/PET_SUV.nii.gz, CT.nii.gz` and `data/masks/<case>/`;
+* **PyPredict / PSMA pipeline**: `data/nifti/<case>/PET_SUV.nii.gz, CT.nii.gz` and `data/masks/<case>/`;
   reader masks `tumor_mask_<reader>.nii.gz`.
 * A single folder with images is one case.
 
