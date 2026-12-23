@@ -21,7 +21,7 @@ via the University of Michigan Deep Blue Data sharing repository.*
 
 ## A. Contours
 
-All 11 mean volumes agree with the published ones after rounding (Uribe et al., J Nucl Med 2021;62(Suppl 3):36S–47S):
+All 11 mean volumes agree with the published ones after rounding (Brosch-Lenz et al., J Nucl Med 2023;64:1109, part 2 of the challenge):
 
 | | Liver* | Spleen | Kidneys | Lesion 1 | Lesion 2 | Lesion 3 | Lesion 4 |
 |---|---|---|---|---|---|---|---|

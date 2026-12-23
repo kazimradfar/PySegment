@@ -7,7 +7,7 @@ Data (research use only, not part of this repository), one folder:
   <data>/tia/patient_4, patient_6     10.7302/9nct-bk44   TIA (time-integrated activity map made with MIM)
 
 A. Contours: masks from the RTSTRUCT files against the masks made by MIM from the same contours, and the volumes against
-   the published means (Uribe et al., J Nucl Med 2021;62(Suppl 3):36S-47S; their liver is without the lesions).
+   the published means (Brosch-Lenz et al., J Nucl Med 2023;64:1109; their liver is without the lesions).
 B. Time-integrated activity per mL: mean of each VOI on every scan (its own contours), every kinetic method, against the
    mean of the MIM map in the VOI of scan 1. MIM registers the scans and fits every voxel: an independent
    calculation, not a ground truth.
