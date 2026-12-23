@@ -106,6 +106,8 @@ What happens on opening:
 * **Planar whole-body or static NM** (anterior and posterior views) opens as two images, *NM ANT* and *NM POST*, in one large coronal view. The posterior view is mirrored so that both are shown in the same anatomical orientation, as needed for conjugate-view quantification.
 * All images are resampled to one grid in a standard orientation; the original images are kept and used for every calculation that needs them.
 
+**Quantitative SPECT (for example Siemens xSPECT Quant)** is often exported as PET storage. PySegment recognises it by the collimator or the nuclide, opens it as SPECT in Bq/mL and never converts it to SUV. If the file is decay-corrected to the time of administration, the correction is taken back, because dosimetry needs the activity present at the scan. The Dosimetry window takes the time of the scan from the header.
+
 ## Image files
 
 *File → Open images…* opens NIfTI (.nii, .nii.gz), NRRD and MetaImage (.mha, .mhd) files. Choose several files at once (for example PET and CT) to see them fused. The kind of image (PET, CT, MR, SPECT) is guessed from the file name and can be changed in the Display tab.
@@ -187,6 +189,10 @@ The *Agreement* tab (Section 11) then compares the readers.
 ## Drawing ROIs
 
 In the *ROI* tab choose the *ROI* tool (R) and a shape: freehand, polygon, ellipse, circle (2D) or sphere (3D). Circle and sphere ROIs have a radius in millimetres (15 mm = 3 cm diameter, the PERCIST liver reference). Drag in a view to draw; *Undo ROI edit* removes the last change. ROIs are listed under *ROIs of this case* and can be renamed and deleted there. ROIs are separate from masks: they are measurement regions and are not changed by the segmentation tools.
+
+## Contours from a planning system (DICOM RTSTRUCT)
+
+Open the images first, then *File → Load contours (DICOM RTSTRUCT)…*. A list shows the structures of the file; tick the ones you need and load them as ROIs (measurement, dosimetry) or as mask layers (editing, radiomics). The status line shows the volume of the mask and of the contours; on coarse SPECT voxels the two differ for structures of a few mL. If the contours belong to another scan (different frame of reference), PySegment says so and does not load them unless you insist. Only axial contours are supported.
 
 ## ROI details
 
@@ -311,13 +317,37 @@ With known transforms on 51 real studies the median error was 0.39 mm (rigid CT)
 
 ## Time points
 
-The table has one row per target and time: *target* (organ or lesion name), *time_h* (hours after administration), *activity_MBq*, *volume_ml* and *density_g_ml*. Rows are added with *Add row*, or with *Selected ROI → row*, which takes the activity and volume of the ROI selected in the ROI tab at the time entered next to the button. Tables can be loaded and saved as CSV (*Load CSV*, *Save CSV*).
+The table has one row per target and time: *target* (organ or lesion name), *time_h* (hours after administration), *activity_MBq*, *volume_ml* and *density_g_ml*. Rows are added with *Add row*, or with *Selected ROI → row*, which takes the activity and volume of the ROI selected in the ROI tab at the time entered below the buttons. Tables can be loaded and saved as CSV (*Load CSV*, *Save CSV*).
+
+## Partial-volume correction
+
+The limited resolution of SPECT and PET spreads the activity of a small lesion over its surroundings, so its ROI shows too little activity. Enter the resolution (FWHM, mm) of the image in *Resolution (FWHM)* below the buttons before pressing *Selected ROI → row*; the activity of the row is then corrected with the geometric transfer matrix (Rousset et al., J Nucl Med 1998), and the factor is written in the column *pv_factor*. The status line also gives the factor for a resolution 1 mm better and worse. 0 (*off*) means no correction.
+
+* The **resolution** must be measured with a phantom for the same isotope, collimator and reconstruction.
+* The ROI must have the **true outline** of the lesion (CT or contours), not a threshold on the blurred image.
+* Draw an ROI around every **neighbouring lesion**: visible ROIs count as neighbours with their own activity.
+* The activity inside each ROI is assumed to be **uniform**. When less than 40 % of the signal is recovered (about 3 mL at 12 mm FWHM), a note warns that the correction is large and uncertain.
+* ROIs loaded from **contours** keep the covered fraction of every voxel, so lesions of 1 mL and less do not depend on the voxel grid. An ROI drawn by hand, or edited, consists of whole voxels; do not use it for lesions below 3 mL.
+* Correct all scans of a target or none.
+
+## Small lesions and total tumour dose
+
+The activity of a small lesion can be measured, but its mass cannot: for 1 mL an outline 1 mm too small or too large changes the mass by −41 or +57 %, while the corrected total activity changes by about 10 %. The result column *size_class* therefore says what the dose of a target is worth:
+
+| size_class | Volume | Use |
+|---|---|---|
+| ok | 3 mL and more | dose of the lesion |
+| uncertain | 1 to 3 mL | dose with this label; repeat the analysis without these lesions |
+| activity only | below 1 mL | report the activity (*tia_MBq_h*), not a dose of its own |
+
+The limits apply to about 12 mm resolution. *Total of rows* adds the selected rows to one target (sum of the absorbed energy / sum of the masses), for example the dose of the whole tumour burden, in which single small lesions matter little. Do not mix lesions and organs.
 
 ## Kinetics (Method)
 
 * **Trapezoids** between the points, from zero at the time of administration (*Rise from zero at time 0*), followed by an exponential tail after the last point with the effective rate of the last two points, or with physical decay only.
-* **Mono-exponential fit**.
-* **Bi-exponential fit**.
+* **Mono-exponential fit** of all points.
+* **Straight lines up to the highest point, then one exponential** fitted to the points from there on: for targets whose activity still rises between the first scans (many tumours). It needs a first scan within a few hours; with a first scan at 24 h it is up to 20 % too low.
+* **Bi-exponential fit**; with only four scans it passes through every point and is unreliable (up to +30 % in patients).
 
 Fitted and extrapolated components can never clear more slowly than physical decay; this prevents the very large integrals that unconstrained fits can give with noisy data. With a first measurement at 24 h, trapezoids underestimate fast-uptake curves by up to 14 %; a mono-exponential fit is then preferable.
 
@@ -366,6 +396,7 @@ Every module that produces a reportable number was compared with public referenc
 | Metabolic tumour volume | QIBA DROmtv | half-way threshold within 5 % (noise-free) |
 | Registration | 51 PET/CT/MR studies with known transforms; POPI 4D CT | median 0.17–0.79 mm; 1.25 mm in test patients |
 | SPECT counts | analytic phantom | exact; counts conserved within 0.1 % |
+| RTSTRUCT, partial volume | analytic and digital spheres (0.3 to 107 mL, 12 mm FWHM) | mask volume within 1 % (CT grid); corrected mean within 4 % at every position |
 | Nuclear data, S-values | ICRP 107; EANM / IDAC-Dose 2.1 | within 0.16 %; within 1 % for compact organs |
 | Agreement metrics | exact geometry; SimpleITK, MedPy, pingouin | identical |
 

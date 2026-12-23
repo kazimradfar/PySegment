@@ -99,6 +99,7 @@ class MainWindow(QtWidgets.QMainWindow):
         self._act(f, "Save active mask", self.save_active, "Ctrl+S")
         self._act(f, "Save active mask as…", self.save_active_as)
         self._act(f, "Load mask file…", self.load_mask_dialog)
+        self._act(f, "Load contours (DICOM RTSTRUCT)…", self.load_rtstruct_dialog)
         f.addSeparator()
         self._act(f, "Export images as NIfTI…", self.export_images)
         self._act(f, "DICOM header and SUV check…", self.dicom_header_dialog)
@@ -1047,6 +1048,83 @@ class MainWindow(QtWidgets.QMainWindow):
                 self.status(f"{Path(p).name}: {e}")
         self._refresh_rois()
         self.viewer.refresh()
+
+    def load_rtstruct_dialog(self, path=None, choose=None):
+        """Contours of an RT Structure Set as ROIs (measurement, dosimetry) or as mask layers (editing, radiomics).
+        `choose` replaces the dialog (tests): structures -> (picked structures, as_mask)."""
+        from rsw import rtstruct
+        s = self.session
+        if not s:
+            self.status("Open the images first, then load the contours.")
+            return []
+        if not path:
+            path, _ = QtWidgets.QFileDialog.getOpenFileName(self, "Load contours (DICOM RTSTRUCT)",
+                                                            self.settings.value("last_dir", ""), "DICOM (*.dcm);;All files (*)")
+        if not path:
+            return []
+        try:
+            structures = rtstruct.read_structures(path)
+        except Exception as e:  # noqa: BLE001 - not DICOM, damaged file
+            QtWidgets.QMessageBox.warning(self, "Contours", f"Could not read {Path(path).name}:\n{e}")
+            return []
+        picked, as_mask = (choose or self._choose_structures)(structures)
+        if not picked:
+            return []
+        wrong = [x.name for x in picked if s.structure_frame(x)[0] is None]
+        force = False
+        if wrong:
+            force = QtWidgets.QMessageBox.question(
+                self, "Contours", "These contours belong to another scan (different frame of reference):\n" + ", ".join(wrong)
+                + "\n\nThey will probably be in the wrong place. Load them anyway?",
+                QtWidgets.QMessageBox.Yes | QtWidgets.QMessageBox.No, QtWidgets.QMessageBox.No) == QtWidgets.QMessageBox.Yes
+            if not force:
+                return []
+        done, notes = [], []
+        QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.WaitCursor)
+        try:
+            for x in picked:
+                try:
+                    r = s.add_structure(x, as_mask, force)
+                except ValueError as e:
+                    notes.append(str(e))
+                    continue
+                done.append(r)
+                if r["warning"] and r["warning"] not in notes:
+                    notes.append(r["warning"])
+        finally:
+            QtWidgets.QApplication.restoreOverrideCursor()
+        self._refresh_rois()
+        self._refresh_layers()
+        self.viewer.refresh()
+        vol = "; ".join(f"{r['name']} {r['mask_ml']:.3g} mL (contours {r['contour_ml']:.3g})" for r in done[:4])
+        self.status(f"{len(done)} structure(s) loaded: {vol}" + (" …" if len(done) > 4 else "")
+                    + (". NOTE: " + "; ".join(notes) if notes else ""))
+        return done
+
+    def _choose_structures(self, structures):
+        d = QtWidgets.QDialog(self)
+        d.setWindowTitle("Choose the structures to load")
+        lay = QtWidgets.QVBoxLayout(d)
+        lst = QtWidgets.QListWidget()
+        for x in structures:
+            text = x.name + (f"  – {len(x.planes)} slices" if not x.problem else f"  – not usable: {x.problem}")
+            it = QtWidgets.QListWidgetItem(text)
+            it.setFlags((it.flags() | QtCore.Qt.ItemIsUserCheckable) if not x.problem else QtCore.Qt.NoItemFlags)
+            it.setCheckState(QtCore.Qt.Unchecked)
+            lst.addItem(it)
+        lay.addWidget(lst)
+        kind = QtWidgets.QComboBox()
+        kind.addItems(["as ROIs (measurement, dosimetry)", "as mask layers (editing, radiomics)"])
+        lay.addWidget(kind)
+        bb = QtWidgets.QDialogButtonBox(QtWidgets.QDialogButtonBox.Ok | QtWidgets.QDialogButtonBox.Cancel)
+        bb.accepted.connect(d.accept)
+        bb.rejected.connect(d.reject)
+        lay.addWidget(bb)
+        d.resize(460, 420)
+        if d.exec() != QtWidgets.QDialog.Accepted:
+            return [], False
+        return [x for i, x in enumerate(structures) if lst.item(i).checkState() == QtCore.Qt.Checked and not x.problem], \
+            kind.currentIndex() == 1
 
     def mask_to_roi(self):
         s = self.session

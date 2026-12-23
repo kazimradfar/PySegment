@@ -117,6 +117,11 @@ Findings:
      decay (noise), which gave a 32 % RMSE for slow kinetics; it now falls back to physical decay with a note
      (RMSE 11 %).
 
+6. **Added after the test on patients (`validation/snmmi_patients/`):** the mono-exponential fit only warned when the points fell
+   slower than physical decay; it now uses physical decay. The new method *peak_monoexp* (straight lines to the highest
+   point, then one exponential) is within −1 to −4 % with five points, also for uptake then washout, but −8 to −20 % when the first
+   scan is at 24 h; PySegment then gives a note.
+
 ## D. Formulas and units
 
 Absorbed dose by local deposition, S-value unit factors (mGy/(MBq s), Gy/(Bq s)), MIRD organ doses for a 2-source ×

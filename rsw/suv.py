@@ -9,6 +9,54 @@ import numpy as np
 import SimpleITK as sitk
 
 
+# Single-photon and therapy nuclides by half-life (s). Quantitative SPECT (for example Siemens xSPECT Quant) is often
+# exported as PET storage with Modality PT and Units BQML; an SUV or the PET rules must not be applied to it blindly.
+_SPECT_HALF_LIVES = {"Tc-99m": 21624.0, "I-123": 47604.0, "In-111": 242326.0, "Ga-67": 281811.0, "Lu-177": 574300.0,
+                     "I-131": 693377.0, "Sm-153": 166600.0, "Ho-166": 96458.0, "Re-188": 61218.0, "Tb-161": 597000.0}
+
+
+def is_spect(ds) -> bool:
+    """A SPECT image, also when the file calls itself PET: gamma-camera collimator or a single-photon nuclide."""
+    mod = str(getattr(ds, "Modality", "")).upper()
+    if mod == "NM":
+        return True
+    if mod != "PT":
+        return False
+    if str(getattr(ds, "CollimatorType", "") or "").upper() in ("PARA", "PINH", "FANB", "CONE", "SLNT", "ASTG", "DIVG"):
+        return True
+    seq = getattr(ds, "RadiopharmaceuticalInformationSequence", None)
+    t = float(getattr(seq[0], "RadionuclideHalfLife", 0) or 0) if seq else 0.0
+    return any(abs(t / h - 1.0) < 0.01 for h in _SPECT_HALF_LIVES.values())
+
+
+def spect_activity_factor(datasets: list) -> tuple[float, dict]:
+    """Factor that turns a quantitative SPECT in Bq/mL into the concentration PRESENT at the start of the scan, which is
+    what dosimetry needs, and what was found in the header. DecayCorrection START: 1. ADMIN: the file refers to the time
+    of administration, the correction is taken back; without half-life or times the image is refused, because the error
+    would grow with every day after the therapy (Lu-177, 5 days: 1.7 x)."""
+    ds = datasets[0]
+    ref = str(getattr(ds, "DecayCorrection", "") or "").upper()
+    seq = getattr(ds, "RadiopharmaceuticalInformationSequence", None)
+    rp = seq[0] if seq else None
+    half = float(getattr(rp, "RadionuclideHalfLife", 0) or 0) if rp is not None else 0.0
+    inj = _full_dt(getattr(rp, "RadiopharmaceuticalStartDateTime", None)) if rp is not None else None
+    acq = [t for t in (_dt(getattr(d, "AcquisitionDate", None), getattr(d, "AcquisitionTime", None)) for d in datasets) if t]
+    hours = (min(acq) - inj).total_seconds() / 3600.0 if acq and inj else None
+    info = {"decay_reference": ref or "not stated"}
+    if hours is not None and hours >= 0:
+        info["hours_after_administration"] = hours
+    if rp is not None and getattr(rp, "RadionuclideTotalDose", None):
+        info["injected_MBq"] = float(rp.RadionuclideTotalDose) / 1e6
+    if ref != "ADMIN":
+        return 1.0, info
+    if not half or hours is None or hours < 0:
+        raise ValueError("this SPECT is decay-corrected to the administration, but half-life or times are missing, so the "
+                         "activity at the scan cannot be calculated")
+    f = float(2.0 ** (-hours * 3600.0 / half))
+    info["decay_undone"] = f
+    return f, info
+
+
 def list_series(folder: Path) -> list[dict]:
     """Image series under a folder (any depth, several series may share a folder): uid, modality, description,
     number of files, the files themselves. Headers only, so it is quick; non-image objects are skipped."""
@@ -27,7 +75,9 @@ def list_series(folder: Path) -> list[dict]:
         if "ImagePositionPatient" not in ds and mod != "NM":
             continue
         it = [str(v).upper() for v in (getattr(ds, "ImageType", []) or [])]
-        planar = mod == "NM" and not any("TOMO" in v for v in it)
+        slices = str(getattr(ds, "SOPClassUID", "")) == "1.2.840.10008.5.1.4.1.1.128"      # PET storage: one slice per file
+        planar = mod == "NM" and not slices and not any("TOMO" in v for v in it)
+        mod = "NM" if is_spect(ds) else mod
         e = found.setdefault(uid, {"uid": uid, "modality": mod, "description": str(getattr(ds, "SeriesDescription", "")),
                                    "planar": planar, "files": []})
         e["files"].append(f)

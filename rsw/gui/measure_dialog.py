@@ -140,7 +140,7 @@ class MeasureDialog(QtWidgets.QDialog):
                 txt = (f"File says {info['frame_duration_s']:g} s per projection and {n} projection(s) "
                        f"(about {info['frame_duration_s'] * n:g} s in total, to be verified against your protocol). ")
             self.hint.setText(txt + "Counts become MBq as: total counts / (sensitivity x time), optionally decay-corrected. "
-                                    "Small ROIs underestimate activity (partial volume); no recovery correction is applied.")
+                                    "Small ROIs underestimate activity (partial volume); this table is not corrected (the Dosimetry window can correct).")
         df = self.frame()
         self.model.set(df)
         self.table.resizeColumnsToContents()

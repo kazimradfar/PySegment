@@ -24,7 +24,8 @@ after the final evaluation.
 | 3d | SPECT counts → activity, decay | analytic digital phantoms (known counts, sensitivity, decay) | done – `validation/spect_counts/` (exact; counts kept within 0.1 %) |
 | 4a | Dosimetry, analytic and published S-values | time-integrated activity of known kinetics, ICRP 107 half-lives, Lu-177 local deposition vs EANM 2022 / IDAC-Dose 2.1 organ S-values, formulas, units, ICRP 103/60 weights | done – `validation/dosimetry/` (2 fit errors found and fixed) |
 | 4b | Dosimetry, reference values | energies per decay vs ICRP 107 (done, ≤ 0.16 %, Lu-177 photon error fixed); sphere S-values (OLINDA/EXM sphere model); published organ doses with the same inputs (OLINDA/EXM, MIRDcalc) | partly done |
-| 4c | Dosimetry, patient data set | SNMMI Lu-177 Dosimetry Challenge (public serial SPECT/CT; also real SPECT/CT registration) | to do – check access |
+| 3e | RTSTRUCT contours; partial-volume correction | analytic volumes; digital spheres 0.3–107 mL | done – `validation/partial_volume/` (synthetic; real phantom scan still open) |
+| 4c | Dosimetry, patient data set | SNMMI Lu-177 Dosimetry Challenge (public serial SPECT/CT, contours, MIM map) | done – `validation/snmmi_patients/`; 13 doses within 10 % of the median of the participants; open: registration of the real SPECT/CT |
 | 5 | Segmentation agreement | Dice, Jaccard, HD95 on shapes with analytic answers; ICC(2,1) against a reference implementation | done – `validation/agreement/` (identical to SimpleITK, MedPy, pingouin and Shrout & Fleiss) |
 | 6 | Performance | run times of the main steps on a standard laptop | to do |
 

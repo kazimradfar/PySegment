@@ -1,0 +1,12 @@
+patient,target,published_ml,pysegment_ml
+4,liver,1959,1958.6
+4,spleen,247,247.5
+4,kidneys,467,467.3
+4,lesion1,107,107.3
+4,lesion2,3,2.8
+6,liver,1693,1693.5
+6,kidneys,229,228.8
+6,lesion1,11,11.0
+6,lesion2,3,3.0
+6,lesion3,68,68.2
+6,lesion4,22,21.8
