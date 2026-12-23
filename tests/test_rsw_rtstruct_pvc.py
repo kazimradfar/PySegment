@@ -9,7 +9,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from rsw import dosimetry as ds, pvc, rtstruct  # noqa: E402
 from rsw.io import Geometry, Volume  # noqa: E402
 from rsw.session import Session  # noqa: E402
-from tools.validate_partial_volume import circle, image_of, radius, sphere_contours, sphere_mask, write_rtstruct  # noqa: E402
+from tools.validate_partial_volume import circle, image_of, radius, sphere_contours, sphere_cover, sphere_mask, write_rtstruct  # noqa: E402
 
 AX = (1, 0, 0, 0, 1, 0, 0, 0, 1)
 CT = Geometry((200, 200, 67), (1.0, 1.0, 3.0), (0.0, 0.0, 0.0), AX)
@@ -95,6 +95,20 @@ def test_session_checks_the_frame_of_reference():
     assert s.layers["Kidney"].array.sum() == s.rois["Kidney"].array.sum() and not s.layers["Kidney"].saved
 
 
+def test_structure_smaller_than_a_voxel_and_coverage_after_editing():
+    img = np.ones((42, 42, 42), np.float32)
+    g = Geometry((42, 42, 42), (4.8,) * 3, (0.0,) * 3, AX)
+    s = Session(None, None, [Volume("SPECT", img, g, "SPECT", "BQML")])
+    n = s.add_structure(rtstruct.Structure(1, "tiny", sphere_contours((98.4, 98.4, 98.4), radius(0.05), 1.0)))["name"]
+    roi = s.rois[n]
+    assert 1 <= (roi.array > 0).sum() <= 8 and roi.coverage.sum() * g.voxel_ml == pytest.approx(0.05, rel=0.15)
+    assert s.roi_partial_volume(n, 12.0)["volume_ml"] == pytest.approx(0.05, rel=0.15)
+    region = np.zeros(s.shape, bool)
+    region[5:8, 5:8, 5:8] = True
+    s.edit_roi(n, region, "add")
+    assert roi.coverage is None                                                          # edited: whole voxels
+
+
 def test_contours_follow_a_registered_image():
     import SimpleITK as sitk
     s = session("ref")
@@ -117,6 +131,26 @@ def test_correction_recovers_the_true_activity(ml, tol):
     assert g["background"] == pytest.approx(1.0, abs=0.15)
     assert g["corrected_low"] < g["corrected"] < g["corrected_high"]
     assert ("uncertain" in " ".join(g["notes"])) == (g["recovery"] < pvc.LOW_RECOVERY)
+
+
+@pytest.mark.parametrize("ml", [0.3, 0.5, 1.0, 1.5])
+def test_small_lesion_does_not_depend_on_the_voxel_grid(ml):
+    err = []
+    for d in (0.0, 1.2, 2.4):
+        c = (C[0] + d, C[1], C[2] - d)
+        g = pvc.gtm_mean(image_of([(c, radius(ml), 20.0)], 1.0), sphere_cover(c, radius(ml)), SP, 12.0)
+        err.append(g["corrected"] / 20 - 1)
+        assert g["volume_ml"] == pytest.approx(ml, rel=0.05) and any("uncertain" in n for n in g["notes"])
+    assert max(abs(e) for e in err) < 0.08
+
+
+def test_total_activity_is_robust_against_the_outline():
+    ml, r = 1.0, radius(1.0)
+    img = image_of([(C, r, 20.0)], 1.0)
+    for d in (-1.0, 1.0):
+        g = pvc.gtm_mean(img, sphere_cover(C, r + d), SP, 12.0)
+        assert abs(g["corrected"] / 20 - 1) > 0.25                                      # concentration: wrong with the outline
+        assert g["corrected"] * g["volume_ml"] == pytest.approx(20 * ml, rel=0.12)      # activity: nearly right
 
 
 def test_uniform_image_is_not_changed_and_scaling_is_linear():
@@ -146,6 +180,27 @@ def test_bad_input_is_refused():
     m[10, 10, 10] = True
     with pytest.raises(ValueError):
         pvc.gtm_mean(img, m, SP, 0.0)
+
+
+def test_size_class_and_note_for_small_lesions():
+    def row(ml):
+        return ds.dosimetry_table([{"target": "L", "time_h": t, "activity_MBq": a, "volume_ml": ml} for t, a in ((24, 2.0), (96, 1.0))],
+                                  "monoexp", 159.53, 0.1479).iloc[0]
+    assert [row(v).size_class for v in (0.5, 0.99, 1.0, 2.9, 3.0, 50.0)] == ["activity only"] * 2 + ["uncertain"] * 2 + ["ok"] * 2
+    assert "activity" in row(0.5).note and "-49 / +74 %" in row(0.5).note and "small target" not in row(3.0).note
+    lo, hi = ds.outline_effect(1.0)
+    assert lo == pytest.approx(-0.41, abs=0.01) and hi == pytest.approx(0.57, abs=0.01)
+
+
+def test_combined_dose_is_energy_over_mass():
+    import pandas as pd
+    t = pd.DataFrame({"target": ["A", "B", "no mass", "kidney"], "tia_MBq_h": [100.0, 10.0, 5.0, 900.0], "mass_g": [10.0, 0.5, np.nan, 300.0],
+                      "dose_Gy": [ds.dose_local_deposition_gy(100, 10, 0.1479), ds.dose_local_deposition_gy(10, 0.5, 0.1479), np.nan, 1.0]})
+    r = ds.combined_dose(t, ["A", "B", "no mass"])
+    assert r["dose_Gy"] == pytest.approx(ds.dose_local_deposition_gy(110, 10.5, 0.1479)) and r["left_out"] == ["no mass"]
+    assert r["mass_g"] == 10.5 and r["tia_MBq_h"] == 110
+    with pytest.raises(ValueError):
+        ds.combined_dose(t, ["no mass"])
 
 
 def test_dose_table_reports_the_correction():
@@ -183,6 +238,18 @@ def test_window_contours_to_corrected_activity(tmp_path, monkeypatch):
     assert plain["pv_factor"] is None and corr["pv_factor"] > 1.4
     true = 2.0 * corr["volume_ml"]                                                           # MBq/mL x mL
     assert plain["activity_MBq"] < 0.7 * true and corr["activity_MBq"] == pytest.approx(true, rel=0.05)
+    d.points.setRowCount(0)
+    for t in (24, 96):
+        d.time_h.setValue(t)
+        d.from_roi()
+        d.add_row("Lesion 2", t, 0.5, 0.8)
+    d.points.item(0, 2).setText("30")                                                        # rising curve is no use for a fit
+    d.calculate()
+    assert list(d.df["size_class"]) == ["ok", "activity only"]
+    d.total(["Lesion 1", "Lesion 2"])
+    d.total(["Lesion 1", "Lesion 2"])                                                        # pressed twice: still one total row
+    assert list(d.df["target"]) == ["Lesion 1", "Lesion 2", "TOTAL (2 targets)"]
+    assert d.df["dose_Gy"][:2].min() < d.df["dose_Gy"][2] < d.df["dose_Gy"][:2].max()
     # another scan: refused unless the user insists
     w.session.native["SPECT"].info["frame_uid"] = "1.2.3"
     monkeypatch.setattr(QtWidgets.QMessageBox, "question", lambda *a, **k: QtWidgets.QMessageBox.No)

@@ -123,7 +123,7 @@ class Session:
         self._roi_undo.setdefault(name, []).append(self._roi_base[name].copy())
         del self._roi_undo[name][:-20]
         roi.array[...] = new                                  # canonical view: writes into the base array
-        roi.saved = False
+        roi.saved, roi.coverage = False, None                 # edited: whole voxels from now on
         if roi.view and op == "add":
             roi.view, roi.slice_index = ("", None) if self._spans_slices(new, roi.view) else (roi.view, roi.slice_index)
         return int(new.sum())
@@ -138,7 +138,7 @@ class Session:
         if not stack:
             return False
         self._roi_base[name][...] = stack.pop()
-        self.rois[name].saved = False
+        self.rois[name].saved, self.rois[name].coverage = False, None
         return True
 
     def roi_from_layer(self, layer_name: str | None = None, name: str = "") -> str:
@@ -268,14 +268,16 @@ class Session:
             image = self.ref.name
         t = self.transforms.get(image)
         if t is None:
-            base = rtstruct.rasterize(structure, self.geo)
+            cov = rtstruct.coverage(structure, self.geo)
         else:
             g = self.native[image].geometry
-            img = g.apply(sitk.GetImageFromArray(rtstruct.rasterize(structure, g)))
-            base = sitk.GetArrayFromImage(sitk.Resample(img, self.geo.reference(), t, sitk.sitkNearestNeighbor, 0,
-                                                        sitk.sitkUInt8))
-        if not base.any():
-            raise ValueError(f"{structure.name}: outside the open image or smaller than its voxels")
+            img = g.apply(sitk.GetImageFromArray(rtstruct.coverage(structure, g)))
+            cov = sitk.GetArrayFromImage(sitk.Resample(img, self.geo.reference(), t, sitk.sitkLinear, 0.0, sitk.sitkFloat32))
+        if not cov.any():
+            raise ValueError(f"{structure.name}: outside the open image")
+        base = (cov >= 0.5).astype(np.uint8)
+        if not base.any():                                    # smaller than a voxel: the voxel it covers most
+            base = (cov >= cov.max()).astype(np.uint8)
         if as_mask:
             name, i = structure.name, 2
             while name in self.layers:
@@ -284,15 +286,19 @@ class Session:
             self.active = name
         else:
             name = self._new_roi(structure.name, base, "mask", color=structure.color)
+            self.rois[name].coverage = self.orient.canonical(cov)
         return {"name": name, "mask_ml": float(base.sum()) * self.geo.voxel_ml,
                 "contour_ml": rtstruct.contour_volume_ml(structure), "warning": warning}
 
     def roi_partial_volume(self, name: str, fwhm_mm: float, image: str | None = None) -> dict:
         """Partial-volume correction (rsw.pvc) of an ROI on the functional image; the other visible ROIs count as
-        neighbours with their own activity."""
+        neighbours with their own activity. ROIs from contours use the covered fraction of every voxel."""
         from rsw import pvc
-        others = [r.array > 0 for n, r in self.rois.items() if n != name and r.visible]
-        return pvc.gtm_range(self.can[image or self.measure_name], self.rois[name].array > 0, self.orient.spacing_zyx,
+
+        def cover(r):
+            return r.coverage if r.coverage is not None else (r.array > 0)
+        others = [cover(r) for n, r in self.rois.items() if n != name and r.visible]
+        return pvc.gtm_range(self.can[image or self.measure_name], cover(self.rois[name]), self.orient.spacing_zyx,
                              fwhm_mm, others)
 
     def roi_at(self, idx_zyx, radius_mm: float, name: str | None = None) -> tuple[np.ndarray, dict]:

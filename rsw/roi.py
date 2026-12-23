@@ -26,6 +26,7 @@ class Roi:
     path: str = ""
     saved: bool = False
     visible: bool = True
+    coverage: np.ndarray | None = None        # covered fraction of each voxel (contours), None = whole voxels
 
 
 def plane_box(view: str, index: int):

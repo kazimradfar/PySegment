@@ -58,7 +58,7 @@ Public data only. Full methods, tables and every computed value: [`validation/`]
 | Landmark registration | Fitzpatrick TRE prediction | Observed/predicted 0.988 |
 | SPECT quantification | Analytic phantom | Activity exact to machine precision; counts conserved within 0.1 % |
 | RTSTRUCT contours | Analytic spheres and a tube with a hole | Mask volume within 1 % on a CT grid; within 3 % on a 4.8 mm SPECT grid from 11 mL up |
-| Partial-volume correction | Digital spheres, 12 mm FWHM, 4.8 mm voxels | Error of the mean, 3 to 107 mL: −20 to −58 % without, within ±1.5 % with correction |
+| Partial-volume correction | Digital spheres of 0.3–107 mL, 12 mm FWHM, 4.8 mm voxels | Error of the mean −20 to −86 % without, within 0.3 % on average and 4 % at worst with correction (known outline and resolution) |
 | Nuclear data | ICRP Publication 107 | 23 mean energies within 0.16 % |
 | S-values | EANM / IDAC-Dose 2.1 (Lu-177) | Kidneys, spleen within 1 %; liver −3.8 % |
 | Agreement metrics | Exact geometry; SimpleITK, MedPy, pingouin | Identical values |

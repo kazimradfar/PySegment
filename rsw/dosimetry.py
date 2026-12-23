@@ -154,6 +154,43 @@ def dose_svalue_gy(tia_mbq_h: float, s_gy_per_mbq_h: float) -> float:
     return float(tia_mbq_h) * float(s_gy_per_mbq_h)
 
 
+# Size of a lesion and what its dose is worth (SPECT with about 12 mm resolution; adapt to your own phantom). The activity
+# of a small lesion can be measured, but its mass cannot: an outline 1 mm too small or too large changes the mass of a
+# 1 mL lesion by -41 / +56 %, of a 3 mL lesion by -30 / +37 %, and the dose is activity / mass.
+UNCERTAIN_BELOW_ML, ACTIVITY_ONLY_BELOW_ML = 3.0, 1.0
+
+
+def size_class(volume_ml: float) -> str:
+    if volume_ml < ACTIVITY_ONLY_BELOW_ML:
+        return "activity only"
+    return "uncertain" if volume_ml < UNCERTAIN_BELOW_ML else "ok"
+
+
+def outline_effect(volume_ml: float, error_mm: float = 1.0) -> tuple[float, float]:
+    """Relative change of the mass of a sphere of this volume when its outline is error_mm too small / too large."""
+    r = (3000.0 * volume_ml / (4.0 * np.pi)) ** (1.0 / 3.0)
+    return (max(r - error_mm, 0.0) / r) ** 3 - 1.0, ((r + error_mm) / r) ** 3 - 1.0
+
+
+def combined_dose(table, targets=None) -> dict:
+    """Dose of several targets together, for example the whole tumour burden of a patient: sum of the absorbed energy /
+    sum of the masses, that is the mass-weighted mean of the doses. Small lesions count with their activity and mass, so
+    errors of single outlines matter little. ``targets``: names, None = all rows. Rows without mass or dose are listed
+    in 'left_out', never dropped silently."""
+    t = table if targets is None else table[table["target"].isin(list(targets))]
+    need = [c for c in ("dose_Gy", "mass_g") if c not in t]
+    ok = t.iloc[0:0] if need else t[t["dose_Gy"].notna() & t["mass_g"].notna() & (t["mass_g"] > 0)]
+    if ok.empty:
+        raise ValueError("no target with a dose and a mass")
+    m = ok["mass_g"].astype(float)
+    out = {"target": f"TOTAL ({len(ok)} targets)", "mass_g": float(m.sum()), "tia_MBq_h": float(ok["tia_MBq_h"].sum()),
+           "left_out": [str(x) for x in t.loc[~t.index.isin(ok.index), "target"]]}
+    for c in ("dose_Gy", "dose_Gy_RBE", "dose_Gy_per_GBq", "dose_Gy_RBE_per_GBq"):
+        if c in ok and ok[c].notna().all():
+            out[c] = float((ok[c].astype(float) * m).sum() / m.sum())
+    return out
+
+
 def dosimetry_table(points, method: str, half_life_h: float, energy_mev: float, density_g_ml: float = 1.0,
                     admin_mbq: float | None = None, s_value: float | None = None, from_zero: bool = True,
                     weighted_energy_mev: float | None = None):
@@ -190,6 +227,15 @@ def dosimetry_table(points, method: str, half_life_h: float, energy_mev: float, 
             row["dose_Gy_per_GBq"] = row["dose_Gy"] / (admin_mbq / 1000.0)
             if "dose_Gy_RBE" in row:
                 row["dose_Gy_RBE_per_GBq"] = row["dose_Gy_RBE"] / (admin_mbq / 1000.0)
+        if mass and row.get("dose_Gy") is not None:
+            vol = float(np.mean(vols))
+            row["size_class"] = size_class(vol)
+            if row["size_class"] != "ok":
+                lo, hi = outline_effect(vol)
+                r["notes"].append(f"small target ({vol:.2g} mL): an outline 1 mm too small or too large changes the mass by "
+                                  f"{100 * lo:.0f} / +{100 * hi:.0f} %; "
+                                  + ("report its activity and include it in the total, not a dose of its own"
+                                     if row["size_class"] == "activity only" else "its own dose is uncertain"))
         pv = [p.get("pv_factor") for p in pts]
         if any(pv):
             row["pv_factor"] = float(np.mean([f or 1.0 for f in pv]))

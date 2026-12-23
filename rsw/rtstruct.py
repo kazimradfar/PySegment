@@ -5,9 +5,9 @@ How a contour becomes a mask:
      contour is a hole and a 'keyhole' contour is filled correctly.
   2. A plane represents the slab half-way to its neighbours (the usual convention of planning systems), so the
      structure has a thickness in the slice direction. A gap larger than 1.5 x the usual plane distance stays empty.
-  3. Each voxel of the open image is sampled at several points; it belongs to the mask when at least half of the
-     points are inside. This keeps the volume right when the voxels are much larger than the contour detail
-     (SPECT 4 to 5 mm, contours drawn on a 1 mm CT).
+  3. Each voxel of the open image is sampled at several points: the fraction inside is its coverage. The voxel belongs
+     to the mask when at least half is inside. The coverage itself is kept for the partial-volume correction, because
+     a mask of whole SPECT voxels (4 to 5 mm) cannot hold the size of a lesion of 1 mL.
 Only axial contours (constant z in patient coordinates) are supported; anything else is refused, never guessed.
 """
 from __future__ import annotations
@@ -138,11 +138,19 @@ def contour_volume_ml(s: Structure, default_step_mm: float = 3.0) -> float:
     return total / 1000.0
 
 
-def rasterize(s: Structure, geo: Geometry, subdivide: int = 3, default_step_mm: float = 3.0) -> np.ndarray:
-    """Mask (uint8, z, y, x) of a structure on the grid ``geo``, in any orientation of that grid. ``subdivide``:
-    sampling points per voxel and axis. Raises ValueError when the structure has no contours."""
+def rasterize(s: Structure, geo: Geometry, subdivide: int | None = None, default_step_mm: float = 3.0) -> np.ndarray:
+    """Mask (uint8, z, y, x) of a structure on the grid ``geo``: voxels covered by at least one half."""
+    return (coverage(s, geo, subdivide, default_step_mm) >= 0.5).astype(np.uint8)
+
+
+def coverage(s: Structure, geo: Geometry, subdivide: int | None = None, default_step_mm: float = 3.0) -> np.ndarray:
+    """Covered fraction (0 to 1, float32, z, y, x) of every voxel of the grid ``geo``, in any orientation of that grid.
+    ``subdivide``: sampling points per voxel and axis (None = by size). Raises ValueError when the structure has no contours."""
     if not s.contours:
         raise ValueError(f"{s.name}: {s.problem or 'no contours'}")
+    if subdivide is None:                    # points at most 0.5 mm apart for small structures, 5 per axis for large ones
+        small = contour_volume_ml(s, default_step_mm) < 20.0
+        subdivide = int(np.clip(np.ceil(max(geo.spacing) / 0.5), 3, 12)) if small else 5
     planes = s.planes
     slabs, _ = _slabs(planes, default_step_mm)
     by_plane = {z: [p for q, p in s.contours if abs(q - z) < 0.01] for z in planes}
@@ -157,9 +165,9 @@ def rasterize(s: Structure, geo: Geometry, subdivide: int = 3, default_step_mm: 
     idx = (np.linalg.inv(m) @ (corners - org).T).T
     a = np.maximum(np.floor(idx.min(axis=0)).astype(int) - 1, 0)
     b = np.minimum(np.ceil(idx.max(axis=0)).astype(int) + 2, size)
-    mask = np.zeros(tuple(size[::-1]), np.uint8)
+    out = np.zeros(tuple(size[::-1]), np.float32)
     if np.any(b <= a):
-        return mask                                                                 # outside the image
+        return out                                                                  # outside the image
     off = (np.arange(subdivide) + 0.5) / subdivide - 0.5
     iz, iy, ix = np.meshgrid(*(np.arange(a[k], b[k]) for k in (2, 1, 0)), indexing="ij")
     vox = np.stack([ix.ravel(), iy.ravel(), iz.ravel()]).astype(float)
@@ -172,5 +180,5 @@ def rasterize(s: Structure, geo: Geometry, subdivide: int = 3, default_step_mm: 
                     k = np.flatnonzero((p[2] >= lo) & (p[2] < hi))
                     if k.size:
                         hits[k[_inside(by_plane[z], p[0, k], p[1, k])]] += 1
-    mask[a[2]:b[2], a[1]:b[1], a[0]:b[0]] = (2 * hits >= subdivide ** 3).reshape(iz.shape)
-    return mask
+    out[a[2]:b[2], a[1]:b[1], a[0]:b[0]] = (hits / subdivide ** 3).reshape(iz.shape)
+    return out

@@ -325,7 +325,20 @@ The limited resolution of SPECT and PET spreads the activity of a small lesion o
 * The ROI must have the **true outline** of the lesion (CT or contours), not a threshold on the blurred image.
 * Draw an ROI around every **neighbouring lesion**: visible ROIs count as neighbours with their own activity.
 * The activity inside each ROI is assumed to be **uniform**. When less than 40 % of the signal is recovered (about 3 mL at 12 mm FWHM), a note warns that the correction is large and uncertain.
+* ROIs loaded from **contours** keep the covered fraction of every voxel, so lesions of 1 mL and less do not depend on the voxel grid. An ROI drawn by hand, or edited, consists of whole voxels; do not use it for lesions below 3 mL.
 * Correct all scans of a target or none.
+
+## Small lesions and total tumour dose
+
+The activity of a small lesion can be measured, but its mass cannot: for 1 mL an outline 1 mm too small or too large changes the mass by −41 or +57 %, while the corrected total activity changes by about 10 %. The result column *size_class* therefore says what the dose of a target is worth:
+
+| size_class | Volume | Use |
+|---|---|---|
+| ok | 3 mL and more | dose of the lesion |
+| uncertain | 1 to 3 mL | dose with this label; repeat the analysis without these lesions |
+| activity only | below 1 mL | report the activity (*tia_MBq_h*), not a dose of its own |
+
+The limits apply to about 12 mm resolution. *Total of rows* adds the selected rows to one target (sum of the absorbed energy / sum of the masses), for example the dose of the whole tumour burden, in which single small lesions matter little. Do not mix lesions and organs.
 
 ## Kinetics (Method)
 
@@ -380,7 +393,7 @@ Every module that produces a reportable number was compared with public referenc
 | Metabolic tumour volume | QIBA DROmtv | half-way threshold within 5 % (noise-free) |
 | Registration | 51 PET/CT/MR studies with known transforms; POPI 4D CT | median 0.17–0.79 mm; 1.25 mm in test patients |
 | SPECT counts | analytic phantom | exact; counts conserved within 0.1 % |
-| RTSTRUCT, partial volume | analytic and digital spheres (3 to 107 mL, 12 mm FWHM) | mask volume within 1 % (CT grid); corrected mean within ±1.5 % |
+| RTSTRUCT, partial volume | analytic and digital spheres (0.3 to 107 mL, 12 mm FWHM) | mask volume within 1 % (CT grid); corrected mean within 4 % at every position |
 | Nuclear data, S-values | ICRP 107; EANM / IDAC-Dose 2.1 | within 0.16 %; within 1 % for compact organs |
 | Agreement metrics | exact geometry; SimpleITK, MedPy, pingouin | identical |
 

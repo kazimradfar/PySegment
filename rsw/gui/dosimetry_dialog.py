@@ -35,6 +35,9 @@ EXPLAIN = (
     "buttons and the activity is corrected with the geometric transfer matrix (Rousset 1998), using the ROI, the other "
     "visible ROIs and the background around it; the factor is kept in column pv_factor. It assumes uniform activity inside the "
     "ROI and the true outline. Use it on all scans of a target or on none.\n"
+    "SMALL LESIONS: the activity of a lesion below 3 mL can be measured, but its mass (and so its dose) depends strongly on the "
+    "outline. Column size_class: ok (3 mL and more), uncertain (1 to 3 mL), activity only (below 1 mL). 'Total of rows' gives the "
+    "dose of all lesions together, in which single small lesions matter little.\n"
     "LIMITS: activity must come from a validated calibration; "
     "two or three points give a rough curve; check the notes column.")
 
@@ -135,6 +138,10 @@ class DosimetryDialog(QtWidgets.QDialog):
                         "CSV (targets as rows, sources as columns) exported from OLINDA/EXM, IDAC or MIRDcalc, and a "
                         "calculated table whose target names equal the source organ names. Optional second file: tissue weights.")
         mird.clicked.connect(self.mird)
+        tot = QtWidgets.QPushButton("Total of rows")
+        tot.setToolTip("Dose of several targets together (for example the whole tumour burden): sum of the absorbed energy / sum of "
+                       "the masses. Uses the rows selected in the result table, or asks to use all rows. Do not mix lesions and organs.")
+        tot.clicked.connect(lambda: self.total())
         exp = QtWidgets.QPushButton("Export results CSV")
         exp.clicked.connect(self.export)
         r2 = QtWidgets.QHBoxLayout()
@@ -143,10 +150,12 @@ class DosimetryDialog(QtWidgets.QDialog):
         r2.addWidget(QtWidgets.QLabel("WB residence"))
         r2.addWidget(self.wb)
         r2.addWidget(self.scheme)
+        r2.addWidget(tot)
         r2.addWidget(exp)
         lay.addLayout(r2)
         self.model = PandasModel()
-        lay.addWidget(table_view(self.model), 1)
+        self.results = table_view(self.model)
+        lay.addWidget(self.results, 1)
         txt = QtWidgets.QPlainTextEdit(EXPLAIN)
         txt.setReadOnly(True)
         txt.setMaximumHeight(210)
@@ -205,7 +214,7 @@ class DosimetryDialog(QtWidgets.QDialog):
             return
         ct = [r for r in rows if r.get("density_g_ml") is not None]          # mass density from the CT, if one is open
         dens = f"{ct[0]['density_g_ml']:.4g}" if ct else ""
-        act, pv = float(df["activity_MBq"][0]), ""
+        act, vol, pv = float(df["activity_MBq"][0]), float(df["volume_ml"][0]), ""
         if self.fwhm.value() > 0:
             try:
                 g = s.roi_partial_volume(name, self.fwhm.value())
@@ -216,11 +225,12 @@ class DosimetryDialog(QtWidgets.QDialog):
                 self.main.status("No row added: no activity above the background in this ROI, so nothing to correct")
                 return
             f = g["corrected"] / g["mean"]
-            act, pv = act * f, f"{f:.4g}"
+            vol = g["volume_ml"]                              # from the contours when the ROI has them, else the voxels
+            act, pv = g["corrected"] / g["mean"] * act * vol / float(df["volume_ml"][0]), f"{f:.4g}"
             self.main.status(f"Partial-volume correction x {f:.2f} (x {g['corrected_low'] / g['mean']:.2f} to "
                              f"{g['corrected_high'] / g['mean']:.2f} for a resolution 1 mm better or worse)"
                              + ("; " + "; ".join(g["notes"]) if g["notes"] else ""))
-        self.add_row(self.target.text() or name, self.time_h.value(), f"{act:.6g}", f"{df['volume_ml'][0]:.6g}", dens, pv)
+        self.add_row(self.target.text() or name, self.time_h.value(), f"{act:.6g}", f"{vol:.6g}", dens, pv)
 
     def collect(self) -> list[dict]:
         out = []
@@ -266,6 +276,34 @@ class DosimetryDialog(QtWidgets.QDialog):
                                      self.density.value(), self.admin.value() or None, self.sval.value() or None,
                                      self.zero.isChecked(), weighted_energy_mev=e_rbe)
         self.model.set(self.df)
+
+    def total(self, targets=None):
+        """Combined dose of the selected result rows as one more row."""
+        if self.df.empty or "dose_Gy" not in self.df:
+            self.calculate()
+        if self.df.empty or "dose_Gy" not in self.df:
+            self.main.status("Nothing to add up: calculate doses first.")
+            return
+        base = self.df[~self.df["target"].astype(str).str.startswith("TOTAL (")].reset_index(drop=True)
+        if targets is None:
+            rows = sorted({i.row() for i in self.results.selectionModel().selectedIndexes()})
+            targets = [self.df["target"].iloc[r] for r in rows if r < len(self.df)]
+            if not targets:
+                if QtWidgets.QMessageBox.question(self, APP_NAME, "No rows are selected. Add up ALL targets?\nOnly lesions should be "
+                                                  "added up, not organs.") != QtWidgets.QMessageBox.Yes:
+                    return
+                targets = list(base["target"])
+        try:
+            t = ds.combined_dose(base, targets)
+        except ValueError as e:
+            self.main.status(str(e))
+            return
+        left = t.pop("left_out")
+        t["note"] = "mass-weighted mean dose of: " + ", ".join(str(x) for x in targets if x not in left)
+        self.df = pd.concat([base, pd.DataFrame([t])], ignore_index=True)
+        self.model.set(self.df)
+        self.main.status(f"{t['target']}: {t['dose_Gy']:.3g} Gy in {t['mass_g']:.3g} g"
+                         + (f"; left out (no dose or mass): {', '.join(left)}" if left else ""))
 
     def mird(self):
         if self.df.empty or "tia_MBq_h" not in self.df:
