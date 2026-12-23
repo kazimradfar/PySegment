@@ -1,6 +1,6 @@
 {
- "version": "0.1.2",
- "commit": "ea95980",
+ "version": "0.2.0",
+ "commit": "069164f",
  "all_masks_inside_mim": true,
  "min_dice_touched_vs_mim": 0.989669287245793,
  "task4": {
