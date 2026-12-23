@@ -1,0 +1,5 @@
+volume_ml,true_dose_Gy,dose_uncorrected_Gy,dose_corrected_Gy,error_uncorrected_pct,error_corrected_pct
+3.0,39.383,15.168,39.49,-61.486,0.274
+11.0,39.383,22.14,37.857,-43.783,-3.873
+107.0,39.383,31.201,39.136,-20.775,-0.627
+230.0,22.153,18.512,21.954,-16.433,-0.897
