@@ -42,7 +42,7 @@ jobs:
         run: |
           $env:QT_QPA_PLATFORM = "offscreen"
           $env:RSW_SHOTS = "$env:GITHUB_WORKSPACE\rsw_shots"
-          python -m pytest tests/test_rsw_core.py tests/test_rsw_project.py tests/test_rsw_gui.py -q
+          python -m pytest tests -q -rs
       - name: Build PySegment.exe
         run: python -m PyInstaller --noconfirm --clean rsw.spec
       - name: Self-test of the built program
