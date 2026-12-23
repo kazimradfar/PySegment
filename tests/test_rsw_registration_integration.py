@@ -556,3 +556,71 @@ def test_landmark_input_checks(app):
     d.pairs = [{"fixed": p, "moving": p, "validation": False} for p in line]
     assert d.run_landmarks() is None and "one line" in d.report.toPlainText()
     w.close()
+
+
+# ------------------------------------------------------------- quantitative SPECT exported as PET storage (xSPECT Quant)
+def write_xspect(folder, decay="START", half_life=574300.0, hours=48.0, start=True, collimator="PARA", mixed=False, weight=None):
+    import datetime
+    import numpy as np
+    import pydicom
+    from pydicom.dataset import Dataset, FileDataset, FileMetaDataset
+    from pydicom.uid import ExplicitVRLittleEndian, generate_uid
+    folder.mkdir()
+    uid, inj = generate_uid(), datetime.datetime(2026, 1, 1, 9, 0, 0)
+    t = inj + datetime.timedelta(hours=hours)
+    for k in range(4):
+        meta = FileMetaDataset()
+        meta.MediaStorageSOPClassUID, meta.MediaStorageSOPInstanceUID = "1.2.840.10008.5.1.4.1.1.128", generate_uid()
+        meta.TransferSyntaxUID = ExplicitVRLittleEndian
+        d = FileDataset(str(folder / f"{k}.dcm"), {}, file_meta=meta, preamble=b"\0" * 128)
+        d.SOPClassUID, d.SOPInstanceUID, d.SeriesInstanceUID = meta.MediaStorageSOPClassUID, meta.MediaStorageSOPInstanceUID, uid
+        d.Modality = "NM" if mixed and k == 0 else "PT"
+        d.ImageType, d.Units, d.DecayCorrection = ["ORIGINAL", "PRIMARY"], "BQML", decay
+        if collimator:
+            d.CollimatorType = collimator
+        if weight:
+            d.PatientWeight = weight
+        d.SeriesDate = d.AcquisitionDate = t.strftime("%Y%m%d")
+        d.SeriesTime = d.AcquisitionTime = t.strftime("%H%M%S")
+        r = Dataset()
+        r.RadionuclideTotalDose, r.RadionuclideHalfLife = 7.4e9, half_life
+        if start:
+            r.RadiopharmaceuticalStartDateTime = inj.strftime("%Y%m%d%H%M%S")
+        d.RadiopharmaceuticalInformationSequence = [r]
+        d.ImageOrientationPatient, d.ImagePositionPatient = [1, 0, 0, 0, 1, 0], [0, 0, 2.0 * k]
+        d.PixelSpacing, d.SliceThickness, d.Rows, d.Columns = [2.0, 2.0], 2.0, 6, 6
+        d.SamplesPerPixel, d.PhotometricInterpretation = 1, "MONOCHROME2"
+        d.BitsAllocated = d.BitsStored = 16
+        d.HighBit, d.PixelRepresentation, d.RescaleSlope, d.RescaleIntercept = 15, 0, 100, 0
+        d.PixelData = np.full((6, 6), 50, "<u2").tobytes()
+        d.save_as(folder / f"{k}.dcm", enforce_file_format=True)
+    return folder
+
+
+def test_spect_stored_as_pet_stays_spect_in_bqml(tmp_path):
+    from rsw import io
+    from rsw.suv import list_series
+    for name, kw in (("a", {}), ("no_collimator", {"collimator": ""}), ("mixed", {"mixed": True})):
+        f = write_xspect(tmp_path / name, **kw)                                  # no patient weight: not needed for SPECT
+        v = io.load_volume(f)
+        assert (v.kind, v.unit) == ("SPECT", "BQML") and v.array.max() == 5000.0
+        assert v.info["hours_after_administration"] == 48.0 and v.info["injected_MBq"] == 7400.0
+        e = list_series(f)
+        assert len(e) == 1 and e[0]["modality"] == "NM" and not e[0]["planar"] and e[0]["n"] == 4
+
+
+def test_spect_corrected_to_administration_is_taken_back(tmp_path):
+    from rsw import io
+    v = io.load_volume(write_xspect(tmp_path / "a", decay="ADMIN", hours=120.0))
+    f = 2 ** (-120.0 * 3600 / 574300.0)
+    assert v.array.max() == pytest.approx(5000.0 * f, rel=1e-5) and v.info["decay_undone"] == pytest.approx(f) and 1 / f > 1.65
+    with pytest.raises(ValueError, match="administration"):
+        io.load_volume(write_xspect(tmp_path / "b", decay="ADMIN", start=False))
+
+
+def test_real_pet_is_still_converted_to_suv(tmp_path):
+    from rsw import io
+    v = io.load_volume(write_xspect(tmp_path / "pet", half_life=4062.6, hours=1.0, collimator="", weight=70.0))
+    assert (v.kind, v.unit) == ("PET", "SUV")
+    with pytest.raises(ValueError, match="START"):
+        io.load_volume(write_xspect(tmp_path / "adm", decay="ADMIN", half_life=4062.6, hours=1.0, collimator="", weight=70.0))

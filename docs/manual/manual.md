@@ -106,6 +106,8 @@ What happens on opening:
 * **Planar whole-body or static NM** (anterior and posterior views) opens as two images, *NM ANT* and *NM POST*, in one large coronal view. The posterior view is mirrored so that both are shown in the same anatomical orientation, as needed for conjugate-view quantification.
 * All images are resampled to one grid in a standard orientation; the original images are kept and used for every calculation that needs them.
 
+**Quantitative SPECT (for example Siemens xSPECT Quant)** is often exported as PET storage. PySegment recognises it by the collimator or the nuclide, opens it as SPECT in Bq/mL and never converts it to SUV. If the file is decay-corrected to the time of administration, the correction is taken back, because dosimetry needs the activity present at the scan. The Dosimetry window takes the time of the scan from the header.
+
 ## Image files
 
 *File → Open images…* opens NIfTI (.nii, .nii.gz), NRRD and MetaImage (.mha, .mhd) files. Choose several files at once (for example PET and CT) to see them fused. The kind of image (PET, CT, MR, SPECT) is guessed from the file name and can be changed in the Display tab.

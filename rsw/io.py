@@ -96,6 +96,20 @@ def _peek_files(files) -> str:
     return ""
 
 
+def _single_slices(path, files) -> bool:
+    """NM objects stored one slice per file (SPECT exported in PET storage), not one multi-frame file."""
+    import pydicom
+    for f in (files if files is not None else sorted(Path(path).rglob("*"))):
+        if Path(f).is_file():
+            try:
+                ds = pydicom.dcmread(f, force=True, stop_before_pixels=True)
+            except Exception:  # noqa: BLE001 - not a DICOM file
+                continue
+            if getattr(ds, "Modality", ""):
+                return "ImagePositionPatient" in ds and int(getattr(ds, "NumberOfFrames", 1) or 1) == 1
+    return False
+
+
 def is_planar_nm(ds) -> bool:
     """Planar NM image (static or whole-body anterior/posterior views), not a reconstructed SPECT volume."""
     it = [str(v).upper() for v in (getattr(ds, "ImageType", []) or [])]
@@ -142,10 +156,12 @@ def load_volume(path: str | Path, kind: str | None = None, name: str | None = No
     path = Path(path)
     info: dict = {}
     if path.is_dir():
-        from rsw.suv import dicom_modality, peek_modality, read_dicom_series, read_nm_series, suv_bw_factor
+        from rsw.suv import (dicom_modality, is_spect, peek_modality, read_dicom_series, read_nm_series,
+                             spect_activity_factor, suv_bw_factor)
         nm = (peek_modality(path) if files is None else _peek_files(files)) == "NM"
+        nm = nm and not _single_slices(path, files)
         img, dss = read_nm_series(path, files) if nm else read_dicom_series(path, files)
-        mod = dicom_modality(dss)
+        mod = "NM" if is_spect(dss[0]) else dicom_modality(dss)
         arr = sitk.GetArrayFromImage(img).astype(np.float32)
         if mod == "PT":
             factor, info = suv_bw_factor(dss)
@@ -156,6 +172,9 @@ def load_volume(path: str | Path, kind: str | None = None, name: str | None = No
         elif mod == "NM":
             # SPECT: counts (or Bq/mL when stated); never converted to SUV here
             kind, unit = "SPECT", str(getattr(dss[0], "Units", "") or "counts")
+            if unit.upper() == "BQML":                            # quantitative SPECT: activity present at the scan
+                factor, info = spect_activity_factor(dss)
+                arr *= np.float32(factor)
             d0 = dss[0]
             if getattr(d0, "ActualFrameDuration", None):          # ms per projection, as stated in the file
                 info["frame_duration_s"] = float(d0.ActualFrameDuration) / 1000.0

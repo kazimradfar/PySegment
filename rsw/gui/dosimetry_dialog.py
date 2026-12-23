@@ -214,6 +214,10 @@ class DosimetryDialog(QtWidgets.QDialog):
             return
         ct = [r for r in rows if r.get("density_g_ml") is not None]          # mass density from the CT, if one is open
         dens = f"{ct[0]['density_g_ml']:.4g}" if ct else ""
+        hours = s.volumes[s.measure_name].info.get("hours_after_administration")
+        if hours is not None and abs(hours - self.time_h.value()) > 0.05:                  # the file knows the time of the scan
+            self.time_h.setValue(hours)
+            self.main.status(f"Time of the scan taken from the DICOM header: {hours:.1f} h after administration")
         act, vol, pv = float(df["activity_MBq"][0]), float(df["volume_ml"][0]), ""
         if self.fwhm.value() > 0:
             try:
