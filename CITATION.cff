@@ -3,11 +3,12 @@ message: "If you use PySegment, please cite it as below."
 title: "PySegment: open-source PET/CT and SPECT/CT workstation for segmentation, radiomics, registration and radionuclide dosimetry"
 type: software
 version: 0.2.0
-date-released: 2026-12-23
+date-released: 2026-12-24
+doi: 10.5281/zenodo.25582527
 identifiers:
   - type: doi
-    value: 10.5281/zenodo.24463598
-    description: Version 0.1.2 on Zenodo; the page links to all versions
+    value: 10.5281/zenodo.24449561
+    description: All versions of PySegment on Zenodo
 license: MIT
 repository-code: "https://github.com/kazimradfar/PySegment"
 authors:
