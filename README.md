@@ -35,12 +35,12 @@ The scripts that do this are part of the repository, so the validation can be re
 
 | Module | Main functions |
 |---|---|
-| **Image input and display** | DICOM (several series in one folder are separated automatically), NIfTI, NRRD, MetaImage; PET in Bq/mL converted to body-weight SUV (QIBA definition); reconstructed SPECT and planar whole-body NM (anterior/posterior, posterior mirrored for conjugate views); three orthogonal views, MIP, PET/CT fusion; movable text labels with arrows; figures exported at 300 dpi (F12 saves any window). |
+| **Image input and display** | DICOM (several series in one folder are separated automatically), NIfTI, NRRD, MetaImage; contours from DICOM RTSTRUCT; PET in Bq/mL converted to body-weight SUV (QIBA definition); reconstructed SPECT and planar whole-body NM (anterior/posterior, posterior mirrored for conjugate views); three orthogonal views, MIP, PET/CT fusion; movable text labels with arrows; figures exported at 300 dpi (F12 saves any window). |
 | **Segmentation** | Brush (2D/3D, size in mm), polygon, thresholds, islands removal, expansion and smoothing in mm; one-click PET region growing (absolute value or % of the local maximum) with a guard against leaking into the background; masks saved on the PET grid. |
 | **Reader studies** | Projects with one mask per reader and case, blinding to the other readers, start from an automatic (e.g. neural-network) mask; Dice, Jaccard, HD95 and ICC(A,1) with confidence interval between readers. |
 | **Radiomics** | PyRadiomics for the whole mask and per lesion; two processing options: *PyRadiomics default* (comparable with earlier studies) and an *IBSI-compliant* option that corrects grid alignment, mask interpolation, bin numbering, principal-axis normalisation and the Laplacian-of-Gaussian filter. |
 | **Registration** | Rigid, affine (rigid-first) and B-spline (SimpleITK); elastix engine with a lung-motion profile for 4D CT; landmark registration with the Fitzpatrick error prediction; hybrid PET/CT and SPECT/CT (register the CTs, apply to the functional image); safeguards: never worse than the start, warning when not converged, folding check. |
-| **Quantification and dosimetry** | ROI statistics including SUVpeak (PERCIST); SPECT counts → activity with stored calibration profiles; time-integrated activity (trapezoids with exponential tail, mono- and bi-exponential fits bounded by physical decay); absorbed dose with user S-values (MIRD organ matrix) or local energy deposition from ICRP 107 nuclear data; RBE weighting for alpha emitters; effective dose (ICRP 103 / ICRP 60). |
+| **Quantification and dosimetry** | ROI statistics including SUVpeak (PERCIST); SPECT counts → activity with stored calibration profiles; time-integrated activity (trapezoids with exponential tail, mono- and bi-exponential fits bounded by physical decay); partial-volume correction (geometric transfer matrix); absorbed dose with user S-values (MIRD organ matrix) or local energy deposition from ICRP 107 nuclear data; RBE weighting for alpha emitters; effective dose (ICRP 103 / ICRP 60). |
 
 ## Validation at a glance
 
@@ -57,6 +57,8 @@ Public data only. Full methods, tables and every computed value: [`validation/`]
 | Registration, expert landmarks | POPI 4D CT (6 patients, ~100 landmarks each) | Test patients: 8.74 → 1.25 mm (settings fixed on separate tuning patients) |
 | Landmark registration | Fitzpatrick TRE prediction | Observed/predicted 0.988 |
 | SPECT quantification | Analytic phantom | Activity exact to machine precision; counts conserved within 0.1 % |
+| RTSTRUCT contours | Analytic spheres and a tube with a hole | Mask volume within 1 % on a CT grid; within 3 % on a 4.8 mm SPECT grid from 11 mL up |
+| Partial-volume correction | Digital spheres, 12 mm FWHM, 4.8 mm voxels | Error of the mean, 3 to 107 mL: −20 to −58 % without, within ±1.5 % with correction |
 | Nuclear data | ICRP Publication 107 | 23 mean energies within 0.16 % |
 | S-values | EANM / IDAC-Dose 2.1 (Lu-177) | Kidneys, spleen within 1 %; liver −3.8 % |
 | Agreement metrics | Exact geometry; SimpleITK, MedPy, pingouin | Identical values |
@@ -113,6 +115,7 @@ Download the public data sets, then run the scripts in [`tools/`](tools/). Each 
 | Dosimetry | ICRP 107 files ([RadData](https://github.com/markhogue/RadData)) | `python tools/validate_dosimetry.py --icrp107 <RadData/data>` |
 | Agreement metrics | none (synthetic) | `python tools/validate_agreement.py` |
 | SPECT counts | none (synthetic) | `python tools/validate_spect_counts.py` |
+| RTSTRUCT, partial volume | none (synthetic) | `python tools/validate_partial_volume.py` |
 
 Unit and window tests (synthetic data only): `python -m pytest tests -q`.
 

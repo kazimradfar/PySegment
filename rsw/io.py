@@ -164,6 +164,8 @@ def load_volume(path: str | Path, kind: str | None = None, name: str | None = No
                     info[kw] = int(d0[kw].value)
         else:
             kind, unit = (kind or ("MR" if mod == "MR" else "other")), ""
+        if getattr(dss[0], "FrameOfReferenceUID", ""):                      # to match an RT Structure Set
+            info["frame_uid"] = str(dss[0].FrameOfReferenceUID)
         geo = Geometry.of(img)
     else:
         img = sitk.ReadImage(str(path))

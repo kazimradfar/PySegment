@@ -31,7 +31,11 @@ EXPLAIN = (
     "are indicative table values: replace them by the numbers of your own reference (MIRD / ICRP 107). "
     "Or enter an S-value (Gy per MBq·h) from OLINDA/MIRD to replace this step.\n"
     "4. With the administered activity you also get the residence time (A~ / A administered) and Gy per GBq.\n"
-    "LIMITS: activity must come from a validated calibration; partial volume lowers the activity of small lesions; "
+    "PARTIAL VOLUME: blurring lowers the activity of small lesions. Enter the resolution (FWHM) of the image below the "
+    "buttons and the activity is corrected with the geometric transfer matrix (Rousset 1998), using the ROI, the other "
+    "visible ROIs and the background around it; the factor is kept in column pv_factor. It assumes uniform activity inside the "
+    "ROI and the true outline. Use it on all scans of a target or on none.\n"
+    "LIMITS: activity must come from a validated calibration; "
     "two or three points give a rough curve; check the notes column.")
 
 
@@ -42,14 +46,15 @@ class DosimetryDialog(QtWidgets.QDialog):
         self.setWindowTitle(f"{APP_NAME} – dosimetry")
         content = scroll_content(self)
         lay = QtWidgets.QVBoxLayout(content)
-        self.points = QtWidgets.QTableWidget(0, 5)
-        self.points.setHorizontalHeaderLabels(["target", "time_h", "activity_MBq", "volume_ml", "density_g_ml"])
+        self.points = QtWidgets.QTableWidget(0, 6)
+        self.points.setHorizontalHeaderLabels(["target", "time_h", "activity_MBq", "volume_ml", "density_g_ml", "pv_factor"])
+        self.points.horizontalHeaderItem(5).setToolTip("Partial-volume correction factor already included in activity_MBq (empty = not corrected)")
         self.points.setMinimumHeight(150)
         lay.addWidget(self.points)
         row = QtWidgets.QHBoxLayout()
         for label, fn, tip in (("Add row", lambda: self.add_row(), "Adds an empty row to fill in"),
                                ("Selected ROI → row", self.from_roi, "Takes activity (MBq) and volume (mL) of the ROI selected "
-                                "in the ROI tab; give target name and time first (boxes at the right)"),
+                                "in the ROI tab; give target name, time and resolution first (boxes below)"),
                                ("Remove row", self.remove_row, "Removes the selected row"),
                                ("Load CSV", self.load_csv, "Columns: target, time_h, activity_MBq, volume_ml"),
                                ("Save CSV", self.save_csv, "Saves the time points as CSV")):
@@ -57,11 +62,23 @@ class DosimetryDialog(QtWidgets.QDialog):
             b.setToolTip(tip)
             b.clicked.connect(fn)
             row.addWidget(b)
+        lay.addLayout(row)
+        row = QtWidgets.QHBoxLayout()                        # what 'Selected ROI → row' uses
         self.target = QtWidgets.QLineEdit("lesion1")
         self.target.setMaximumWidth(110)
         self.time_h = self._spin(0, 5000, 24.0, 1, " h")
-        row.addWidget(self.target)
-        row.addWidget(self.time_h)
+        for label, w in (("Target", self.target), ("Time of the scan", self.time_h)):
+            row.addWidget(QtWidgets.QLabel(label))
+            row.addWidget(w)
+        self.fwhm = self._spin(0, 40, 0.0, 1, " mm")
+        self.fwhm.setSpecialValueText("off")
+        self.fwhm.setToolTip("Partial-volume correction for 'Selected ROI → row': the resolution (FWHM) of the image, measured with a "
+                             "phantom for this isotope, collimator and reconstruction (0 = no correction). The ROI must have the "
+                             "true outline of the lesion (CT or contours), not a threshold on the blurred image. Other visible "
+                             "ROIs count as neighbours.")
+        row.addWidget(QtWidgets.QLabel("Resolution (FWHM)"))
+        row.addWidget(self.fwhm)
+        row.addStretch(1)
         lay.addLayout(row)
         form = QtWidgets.QGridLayout()
         self.method = QtWidgets.QComboBox()
@@ -161,10 +178,10 @@ class DosimetryDialog(QtWidgets.QDialog):
             self.iso_note.setText("custom: enter half-life and energies per decay from your reference")
 
     # ------------------------------------------------------------------ table
-    def add_row(self, target="", time_h="", act="", vol="", dens=""):
+    def add_row(self, target="", time_h="", act="", vol="", dens="", pv=""):
         r = self.points.rowCount()
         self.points.insertRow(r)
-        for c, v in enumerate((target, time_h, act, vol, dens)):
+        for c, v in enumerate((target, time_h, act, vol, dens, pv)):
             self.points.setItem(r, c, QtWidgets.QTableWidgetItem(str(v)))
 
     def remove_row(self):
@@ -188,20 +205,36 @@ class DosimetryDialog(QtWidgets.QDialog):
             return
         ct = [r for r in rows if r.get("density_g_ml") is not None]          # mass density from the CT, if one is open
         dens = f"{ct[0]['density_g_ml']:.4g}" if ct else ""
-        self.add_row(self.target.text() or name, self.time_h.value(), f"{df['activity_MBq'][0]:.6g}", f"{df['volume_ml'][0]:.6g}", dens)
+        act, pv = float(df["activity_MBq"][0]), ""
+        if self.fwhm.value() > 0:
+            try:
+                g = s.roi_partial_volume(name, self.fwhm.value())
+            except ValueError as e:
+                self.main.status(f"No row added: partial-volume correction failed: {e}")
+                return
+            if not (g["mean"] > 0 and g["corrected"] > 0):
+                self.main.status("No row added: no activity above the background in this ROI, so nothing to correct")
+                return
+            f = g["corrected"] / g["mean"]
+            act, pv = act * f, f"{f:.4g}"
+            self.main.status(f"Partial-volume correction x {f:.2f} (x {g['corrected_low'] / g['mean']:.2f} to "
+                             f"{g['corrected_high'] / g['mean']:.2f} for a resolution 1 mm better or worse)"
+                             + ("; " + "; ".join(g["notes"]) if g["notes"] else ""))
+        self.add_row(self.target.text() or name, self.time_h.value(), f"{act:.6g}", f"{df['volume_ml'][0]:.6g}", dens, pv)
 
     def collect(self) -> list[dict]:
         out = []
         for r in range(self.points.rowCount()):
-            cell = [(self.points.item(r, c).text() if self.points.item(r, c) else "").strip() for c in range(5)]
+            cell = [(self.points.item(r, c).text() if self.points.item(r, c) else "").strip() for c in range(6)]
             if not cell[0] and not cell[1] and not cell[2]:
                 continue
             try:
                 out.append({"target": cell[0] or "target", "time_h": float(cell[1]), "activity_MBq": float(cell[2]),
                             "volume_ml": float(cell[3]) if cell[3] else None,
-                            "density_g_ml": float(cell[4]) if cell[4] else None})
+                            "density_g_ml": float(cell[4]) if cell[4] else None,
+                            "pv_factor": float(cell[5]) if cell[5] else None})
             except ValueError:
-                raise ValueError(f"row {r + 1}: time and activity must be numbers")
+                raise ValueError(f"row {r + 1}: time, activity and the other columns must be numbers")
         return out
 
     def load_csv(self):
@@ -212,7 +245,8 @@ class DosimetryDialog(QtWidgets.QDialog):
         for _, r in df.iterrows():
             self.add_row(r.get("target", "target"), r["time_h"], r["activity_MBq"],
                          "" if pd.isna(r.get("volume_ml", float("nan"))) else r["volume_ml"],
-                         "" if pd.isna(r.get("density_g_ml", float("nan"))) else r["density_g_ml"])
+                         "" if pd.isna(r.get("density_g_ml", float("nan"))) else r["density_g_ml"],
+                         "" if pd.isna(r.get("pv_factor", float("nan"))) else r["pv_factor"])
 
     def save_csv(self):
         path, _ = QtWidgets.QFileDialog.getSaveFileName(self, "Save time points", "time_points.csv", "CSV (*.csv)")

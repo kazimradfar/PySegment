@@ -241,6 +241,60 @@ class Session:
         self.rois[name].saved = not resampled
         return name
 
+    # ------------------------------------------------------------------ RT Structure Set
+    def structure_frame(self, structure) -> tuple[str | None, str]:
+        """(image whose patient coordinates the contours use, warning). The frame of reference of the structure must be
+        the one of an open image; without that information on either side a warning asks the user to check."""
+        frames = {n: v.info.get("frame_uid", "") for n, v in self.native.items()}
+        order = [self.ref.name] + [n for n in frames if n != self.ref.name]
+        if structure.frame_uid:
+            for n in order:
+                if frames[n] == structure.frame_uid:
+                    return n, ""
+            if any(frames.values()):
+                return None, "the structure set belongs to another scan (different frame of reference)"
+        return self.ref.name, "it cannot be checked that the structure set belongs to these images: compare the position"
+
+    def add_structure(self, structure, as_mask: bool = False, force: bool = False) -> dict:
+        """One structure of an RTSTRUCT file (rsw.rtstruct) as a measurement ROI, or as a mask layer. Contours drawn on
+        an image that was registered to the reference move with that image. ``force``: load although the frame of
+        reference differs. Returns name, volume of the mask and of the contours (mL) and the warning."""
+        import SimpleITK as sitk
+        from rsw import rtstruct
+        image, warning = self.structure_frame(structure)
+        if image is None:
+            if not force:
+                raise ValueError(f"{structure.name}: {warning}")
+            image = self.ref.name
+        t = self.transforms.get(image)
+        if t is None:
+            base = rtstruct.rasterize(structure, self.geo)
+        else:
+            g = self.native[image].geometry
+            img = g.apply(sitk.GetImageFromArray(rtstruct.rasterize(structure, g)))
+            base = sitk.GetArrayFromImage(sitk.Resample(img, self.geo.reference(), t, sitk.sitkNearestNeighbor, 0,
+                                                        sitk.sitkUInt8))
+        if not base.any():
+            raise ValueError(f"{structure.name}: outside the open image or smaller than its voxels")
+        if as_mask:
+            name, i = structure.name, 2
+            while name in self.layers:
+                name, i = f"{structure.name} {i}", i + 1
+            self._register(name, base).saved = False
+            self.active = name
+        else:
+            name = self._new_roi(structure.name, base, "mask", color=structure.color)
+        return {"name": name, "mask_ml": float(base.sum()) * self.geo.voxel_ml,
+                "contour_ml": rtstruct.contour_volume_ml(structure), "warning": warning}
+
+    def roi_partial_volume(self, name: str, fwhm_mm: float, image: str | None = None) -> dict:
+        """Partial-volume correction (rsw.pvc) of an ROI on the functional image; the other visible ROIs count as
+        neighbours with their own activity."""
+        from rsw import pvc
+        others = [r.array > 0 for n, r in self.rois.items() if n != name and r.visible]
+        return pvc.gtm_range(self.can[image or self.measure_name], self.rois[name].array > 0, self.orient.spacing_zyx,
+                             fwhm_mm, others)
+
     def roi_at(self, idx_zyx, radius_mm: float, name: str | None = None) -> tuple[np.ndarray, dict]:
         """Spherical ROI centred on a canonical voxel; returns (boolean region on the full grid, statistics)."""
         from rsw import measure

@@ -157,7 +157,8 @@ def dose_svalue_gy(tia_mbq_h: float, s_gy_per_mbq_h: float) -> float:
 def dosimetry_table(points, method: str, half_life_h: float, energy_mev: float, density_g_ml: float = 1.0,
                     admin_mbq: float | None = None, s_value: float | None = None, from_zero: bool = True,
                     weighted_energy_mev: float | None = None):
-    """points: list of dicts {target, time_h, activity_MBq, volume_ml}. One result row per target."""
+    """points: list of dicts {target, time_h, activity_MBq, volume_ml}. One result row per target. Optional pv_factor:
+    the partial-volume correction already contained in activity_MBq (information only, never applied again)."""
     import pandas as pd
     out = []
     for name in dict.fromkeys(p["target"] for p in points):
@@ -189,6 +190,11 @@ def dosimetry_table(points, method: str, half_life_h: float, energy_mev: float, 
             row["dose_Gy_per_GBq"] = row["dose_Gy"] / (admin_mbq / 1000.0)
             if "dose_Gy_RBE" in row:
                 row["dose_Gy_RBE_per_GBq"] = row["dose_Gy_RBE"] / (admin_mbq / 1000.0)
+        pv = [p.get("pv_factor") for p in pts]
+        if any(pv):
+            row["pv_factor"] = float(np.mean([f or 1.0 for f in pv]))
+            if not all(pv):
+                r["notes"].append("partial-volume correction on some scans only: use it on all scans or on none")
         row["note"] = "; ".join(r["notes"])
         out.append(row)
     return pd.DataFrame(out)

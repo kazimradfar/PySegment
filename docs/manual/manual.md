@@ -188,6 +188,10 @@ The *Agreement* tab (Section 11) then compares the readers.
 
 In the *ROI* tab choose the *ROI* tool (R) and a shape: freehand, polygon, ellipse, circle (2D) or sphere (3D). Circle and sphere ROIs have a radius in millimetres (15 mm = 3 cm diameter, the PERCIST liver reference). Drag in a view to draw; *Undo ROI edit* removes the last change. ROIs are listed under *ROIs of this case* and can be renamed and deleted there. ROIs are separate from masks: they are measurement regions and are not changed by the segmentation tools.
 
+## Contours from a planning system (DICOM RTSTRUCT)
+
+Open the images first, then *File → Load contours (DICOM RTSTRUCT)…*. A list shows the structures of the file; tick the ones you need and load them as ROIs (measurement, dosimetry) or as mask layers (editing, radiomics). The status line shows the volume of the mask and of the contours; on coarse SPECT voxels the two differ for structures of a few mL. If the contours belong to another scan (different frame of reference), PySegment says so and does not load them unless you insist. Only axial contours are supported.
+
 ## ROI details
 
 With the *Navigate* tool, click inside an ROI (or double-click it in the list). The *ROI details* window shows, for every open image, the mean, SD, minimum, maximum, median, volume and total within the ROI, the SUVpeak and the intensity histogram. **SUVpeak** is the highest mean in a 1 mL sphere centred anywhere in the ROI (PERCIST). *Tools → ROI table (all ROIs)…* (or *Table* in the ROI tab) shows the same values for all ROIs in one table, with the counts-to-activity conversion (Section 8.5), and *Export CSV* saves it.
@@ -311,7 +315,17 @@ With known transforms on 51 real studies the median error was 0.39 mm (rigid CT)
 
 ## Time points
 
-The table has one row per target and time: *target* (organ or lesion name), *time_h* (hours after administration), *activity_MBq*, *volume_ml* and *density_g_ml*. Rows are added with *Add row*, or with *Selected ROI → row*, which takes the activity and volume of the ROI selected in the ROI tab at the time entered next to the button. Tables can be loaded and saved as CSV (*Load CSV*, *Save CSV*).
+The table has one row per target and time: *target* (organ or lesion name), *time_h* (hours after administration), *activity_MBq*, *volume_ml* and *density_g_ml*. Rows are added with *Add row*, or with *Selected ROI → row*, which takes the activity and volume of the ROI selected in the ROI tab at the time entered below the buttons. Tables can be loaded and saved as CSV (*Load CSV*, *Save CSV*).
+
+## Partial-volume correction
+
+The limited resolution of SPECT and PET spreads the activity of a small lesion over its surroundings, so its ROI shows too little activity. Enter the resolution (FWHM, mm) of the image in *Resolution (FWHM)* below the buttons before pressing *Selected ROI → row*; the activity of the row is then corrected with the geometric transfer matrix (Rousset et al., J Nucl Med 1998), and the factor is written in the column *pv_factor*. The status line also gives the factor for a resolution 1 mm better and worse. 0 (*off*) means no correction.
+
+* The **resolution** must be measured with a phantom for the same isotope, collimator and reconstruction.
+* The ROI must have the **true outline** of the lesion (CT or contours), not a threshold on the blurred image.
+* Draw an ROI around every **neighbouring lesion**: visible ROIs count as neighbours with their own activity.
+* The activity inside each ROI is assumed to be **uniform**. When less than 40 % of the signal is recovered (about 3 mL at 12 mm FWHM), a note warns that the correction is large and uncertain.
+* Correct all scans of a target or none.
 
 ## Kinetics (Method)
 
@@ -366,6 +380,7 @@ Every module that produces a reportable number was compared with public referenc
 | Metabolic tumour volume | QIBA DROmtv | half-way threshold within 5 % (noise-free) |
 | Registration | 51 PET/CT/MR studies with known transforms; POPI 4D CT | median 0.17–0.79 mm; 1.25 mm in test patients |
 | SPECT counts | analytic phantom | exact; counts conserved within 0.1 % |
+| RTSTRUCT, partial volume | analytic and digital spheres (3 to 107 mL, 12 mm FWHM) | mask volume within 1 % (CT grid); corrected mean within ±1.5 % |
 | Nuclear data, S-values | ICRP 107; EANM / IDAC-Dose 2.1 | within 0.16 %; within 1 % for compact organs |
 | Agreement metrics | exact geometry; SimpleITK, MedPy, pingouin | identical |
 
