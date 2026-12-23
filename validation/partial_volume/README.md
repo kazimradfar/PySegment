@@ -8,11 +8,11 @@ Spheres and a tube (outer and inner contour), drawn every 3 mm, written as DICOM
 
 | Structure | True (mL) | Contours | Mask, CT 1 × 1 × 3 mm | Mask, SPECT 4.8 mm |
 |---|---|---|---|---|
-| Sphere | 0.50 | 0.50 | 0.50 | 0.22 |
-| Sphere | 3.00 | 3.00 | 3.00 | 2.65 |
-| Sphere | 11.00 | 11.00 | 11.02 | 11.06 |
-| Sphere | 107.00 | 107.00 | 107.05 | 106.28 |
-| Tube with hole | 127.24 | 127.24 | 126.93 | 123.42 |
+| sphere 0.5 mL | 0.50 | 0.50 | 0.50 | 0.22 |
+| sphere 3 mL | 3.00 | 3.00 | 3.00 | 2.65 |
+| sphere 11 mL | 11.00 | 11.00 | 11.01 | 10.95 |
+| sphere 107 mL | 107.00 | 107.00 | 107.04 | 106.17 |
+| tube (hole) | 127.23 | 127.23 | 127.29 | 126.07 |
 
 A mask of whole SPECT voxels cannot hold the size of a small lesion (one position of the voxel grid is shown). PySegment
 shows the contour volume next to the mask volume and keeps the covered fraction of every voxel for the correction.
@@ -24,19 +24,19 @@ Error of the mean activity concentration:
 
 | Volume (mL) | Diameter (mm) | Without | With | Worst position | Worst position, ROI of whole voxels | FWHM 1 mm too small / too large | SD, 5 % noise |
 |---|---|---|---|---|---|---|---|
-| 0.3 | 8.3 | −86 % | +0.3 % | +3.9 % | +105 % | −14 / +17 % | 7.8 % |
-| 0.5 | 9.8 | −81 % | −0.3 % | −2.6 % | +79 % | −13 / +14 % | 5.3 % |
-| 1 | 12.4 | −74 % | −0.2 % | −1.4 % | +16 % | −10 / +11 % | 3.7 % |
-| 1.5 | 14.2 | −68 % | −0.3 % | −1.0 % | +39 % | −9.1 / +9.6 % | 4.1 % |
-| 3 | 17.9 | −58 % | +0.1 % | +0.4 % | +8.9 % | −6.6 / +7.6 % | 3.3 % |
-| 5.6 | 22.0 | −50 % | 0.0 % | +0.6 % | +4.2 % | −5.1 / +5.7 % | 2.2 % |
-| 11 | 27.6 | −40 % | +0.1 % | +0.2 % | +4.9 % | −3.9 / +4.3 % | 2.3 % |
-| 26.5 | 37.0 | −31 % | −0.2 % | −0.4 % | −2.5 % | −2.9 / +2.7 % | 1.4 % |
-| 107 | 58.9 | −20 % | 0.0 % | +0.1 % | −0.9 % | −1.6 / +1.7 % | 0.9 % |
+| 0.3 | 8.3 | −86 % | +0.3 % | +3.4 % | +105 % | −14 / +17 % | 7.7 % |
+| 0.5 | 9.8 | −82 % | −0.6 % | −2.7 % | +79 % | −13 / +14 % | 5.2 % |
+| 1 | 12.4 | −74 % | −0.3 % | −1.5 % | +16 % | −10 / +11 % | 3.8 % |
+| 1.5 | 14.2 | −68 % | −0.3 % | −1.0 % | +39 % | −9.1 / +9.7 % | 4.1 % |
+| 3 | 17.9 | −58 % | −0.1 % | −0.3 % | +8.9 % | −6.7 / +7.4 % | 3.3 % |
+| 5.6 | 22.0 | −49 % | 0.0 % | +0.6 % | +6.3 % | −5.2 / +5.7 % | 2.2 % |
+| 11 | 27.6 | −40 % | 0.0 % | +0.2 % | +5.7 % | −3.9 / +4.3 % | 2.3 % |
+| 26.5 | 37.0 | −31 % | −0.2 % | −0.4 % | −2.2 % | −2.9 / +2.7 % | 1.4 % |
+| 107 | 58.9 | −20 % | 0.0 % | −0.1 % | −0.9 % | −1.6 / +1.7 % | 0.9 % |
 
 The first implementation used whole voxels; the covered fraction of the voxels removes the dependence on the grid.
-Two lesions of 5.6 mL, 6 mm apart, the neighbour 3 times hotter: −51 % without correction, −8.1 % when the neighbour
-has no ROI, +1.0 % when it has one.
+Two lesions of 5.6 mL, 6 mm apart, the neighbour 3 times hotter: −49 % without correction, −7.3 % when the neighbour
+has no ROI, +0.6 % when it has one.
 
 ## C. What remains for small lesions: the outline
 
@@ -44,15 +44,15 @@ Outline 1 mm too small / too large:
 
 | Volume (mL) | Mass | Activity concentration | Total activity |
 |---|---|---|---|
-| 0.3 | −56 / +91 % | +105 / −42 % | −10 / +11 % |
-| 0.5 | −49 / +74 % | +81 / −37 % | −9.4 / +9.8 % |
+| 0.3 | −56 / +91 % | +106 / −42 % | −10 / +11 % |
+| 0.5 | −49 / +74 % | +79 / −37 % | −9.6 / +10 % |
 | 1 | −41 / +57 % | +54 / −30 % | −9.0 / +9.1 % |
-| 1.5 | −37 / +48 % | +43 / −27 % | −8.9 / +8.5 % |
+| 1.5 | −37 / +48 % | +43 / −27 % | −9.0 / +8.5 % |
 | 3 | −30 / +37 % | +31 / −22 % | −8.2 / +7.6 % |
 | 5.6 | −25 / +30 % | +23 / −18 % | −7.4 / +6.6 % |
 | 11 | −20 / +23 % | +17 / −14 % | −6.3 / +5.5 % |
-| 26.5 | −15 / +17 % | +12 / −11 % | −5.0 / +4.4 % |
-| 107 | −9.8 / +11 % | +7.2 / −7.0 % | −3.2 / +2.7 % |
+| 26.5 | −15 / +17 % | +12 / −11 % | −4.9 / +4.3 % |
+| 107 | −9.8 / +11 % | +7.2 / −7.0 % | −3.3 / +2.7 % |
 
 The total activity of a small lesion is robust, its concentration and therefore its dose is not. The dose table labels
 targets below 3 mL *uncertain* and below 1 mL *activity only*, and combines lesions to a total tumour dose.
@@ -63,9 +63,9 @@ Four Lu-177 scans (4, 24, 96, 120 h), one exponential, local deposition, true ou
 
 | Target | True dose | Without | With |
 |---|---|---|---|
-| 0.5 mL | 39.4 Gy | −86 % | −2.0 % |
-| 1 mL | 39.4 Gy | −78 % | −1.2 % |
-| 3 mL | 39.4 Gy | −61 % | 0.0 % |
+| 0.5 mL | 39.4 Gy | −86 % | −2.6 % |
+| 1 mL | 39.4 Gy | −78 % | −1.1 % |
+| 3 mL | 39.4 Gy | −61 % | +0.1 % |
 | 11 mL | 39.4 Gy | −43 % | +0.2 % |
 | 107 mL | 39.4 Gy | −21 % | 0.0 % |
 | 230 mL | 22.2 Gy | −16 % | 0.0 % |

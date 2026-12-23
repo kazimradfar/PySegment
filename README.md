@@ -58,6 +58,7 @@ Public data only. Full methods, tables and every computed value: [`validation/`]
 | Landmark registration | Fitzpatrick TRE prediction | Observed/predicted 0.988 |
 | SPECT quantification | Analytic phantom | Activity exact to machine precision; counts conserved within 0.1 % |
 | RTSTRUCT contours | Analytic spheres and a tube with a hole | Mask volume within 1 % on a CT grid; within 3 % on a 4.8 mm SPECT grid from 11 mL up |
+| Dosimetry on patients | SNMMI Lu-177 data, 2 patients, 8 SPECT/CT, 13 targets; MIM | Published volumes reproduced (11/11, rounded); time-integrated activity within 8 % of MIM for all targets of 11 mL and more, +17 and +36 % for the two lesions of 3 mL |
 | Partial-volume correction | Digital spheres of 0.3–107 mL, 12 mm FWHM, 4.8 mm voxels | Error of the mean −20 to −86 % without, within 0.3 % on average and 4 % at worst with correction (known outline and resolution) |
 | Nuclear data | ICRP Publication 107 | 23 mean energies within 0.16 % |
 | S-values | EANM / IDAC-Dose 2.1 (Lu-177) | Kidneys, spleen within 1 %; liver −3.8 % |
@@ -116,6 +117,7 @@ Download the public data sets, then run the scripts in [`tools/`](tools/). Each 
 | Agreement metrics | none (synthetic) | `python tools/validate_agreement.py` |
 | SPECT counts | none (synthetic) | `python tools/validate_spect_counts.py` |
 | RTSTRUCT, partial volume | none (synthetic) | `python tools/validate_partial_volume.py` |
+| Dosimetry on patients | [Deep Blue Data](https://doi.org/10.7302/0n8e-rz46), research use only | `python tools/validate_snmmi_patients.py --data <folder>` |
 
 Unit and window tests (synthetic data only): `python -m pytest tests -q`.
 

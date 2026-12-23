@@ -345,8 +345,9 @@ The limits apply to about 12 mm resolution. *Total of rows* adds the selected ro
 ## Kinetics (Method)
 
 * **Trapezoids** between the points, from zero at the time of administration (*Rise from zero at time 0*), followed by an exponential tail after the last point with the effective rate of the last two points, or with physical decay only.
-* **Mono-exponential fit**.
-* **Bi-exponential fit**.
+* **Mono-exponential fit** of all points.
+* **Straight lines up to the highest point, then one exponential** fitted to the points from there on: for targets whose activity still rises between the first scans (many tumours). It needs a first scan within a few hours; with a first scan at 24 h it is up to 20 % too low.
+* **Bi-exponential fit**; with only four scans it passes through every point and is unreliable (up to +30 % in patients).
 
 Fitted and extrapolated components can never clear more slowly than physical decay; this prevents the very large integrals that unconstrained fits can give with noisy data. With a first measurement at 24 h, trapezoids underestimate fast-uptake curves by up to 14 %; a mono-exponential fit is then preferable.
 

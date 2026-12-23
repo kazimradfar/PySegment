@@ -1,12 +1,12 @@
 {
  "version": "0.1.2",
- "commit": "7ddb250",
+ "commit": "23d580b",
  "python": "3.13.18",
  "fwhm_mm": 12.0,
  "voxel_mm": 4.8,
  "two_lesions_6mm_apart": {
-  "uncorrected_pct": -50.60343351004259,
-  "corrected_neighbour_not_given_pct": -8.110869130077935,
-  "corrected_neighbour_given_pct": 1.049405142446691
+  "uncorrected_pct": -48.883066025186096,
+  "corrected_neighbour_not_given_pct": -7.338599912554644,
+  "corrected_neighbour_given_pct": 0.6493384164214522
  }
 }

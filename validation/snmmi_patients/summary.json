@@ -1,0 +1,28 @@
+{
+ "version": "0.1.2",
+ "commit": "23d580b",
+ "all_masks_inside_mim": true,
+ "min_dice_touched_vs_mim": 0.989669287245793,
+ "targets_from_11_ml": {
+  "trapezoid_effective": {
+   "mean_abs_pct": 9.295127091286794,
+   "max_abs_pct": 17.494120221809062
+  },
+  "trapezoid_physical": {
+   "mean_abs_pct": 29.95970621584834,
+   "max_abs_pct": 45.183131952917364
+  },
+  "monoexp": {
+   "mean_abs_pct": 5.692443784806648,
+   "max_abs_pct": 15.569692709125228
+  },
+  "peak_monoexp": {
+   "mean_abs_pct": 4.360313528185869,
+   "max_abs_pct": 7.698462312179899
+  },
+  "biexp": {
+   "mean_abs_pct": 12.670599393586418,
+   "max_abs_pct": 29.635193846494712
+  }
+ }
+}

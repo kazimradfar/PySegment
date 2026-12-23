@@ -1,5 +1,5 @@
 {
- "pysegment_commit": "424304e",
+ "pysegment_commit": "23d580b",
  "python": "3.13.18",
  "numpy": "2.5.3",
  "nuclear_data": {
@@ -42,6 +42,7 @@
  "tia_noise_free_abs_bias_pct_by_method": {
   "biexp": "0.0-20.2",
   "monoexp": "0.0-5.0",
+  "peak_monoexp": "1.4-20.3",
   "trapezoid_effective": "0.2-14.3",
   "trapezoid_physical": "3.6-24.0"
  },

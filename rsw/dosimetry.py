@@ -111,6 +111,9 @@ def time_integrated_activity(times_h, acts_mbq, method: str = "trapezoid_effecti
         if from_zero and t[0] > 0:
             tt, aa = np.r_[0.0, tt], np.r_[0.0, aa]
             notes.append("activity assumed to rise linearly from zero at time 0 to the first measurement")
+        if t[0] > 12.0:
+            notes.append("first scan later than 12 h: the straight rise from zero underestimates the integral (up to 20 % with a first "
+                         "scan at 24 h); one exponential is better then")
         rise = float(np.sum((aa[1:] + aa[:-1]) / 2.0 * np.diff(tt)))
         return {"tia_MBq_h": rise + float(at_peak / lam), "t_eff_h": r["t_eff_h"], "r2": r["r2"], "method": method,
                 "notes": notes + r["notes"]}
