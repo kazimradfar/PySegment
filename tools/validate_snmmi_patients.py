@@ -11,6 +11,7 @@ A. Contours: masks from the RTSTRUCT files against the masks made by MIM from th
 B. Time-integrated activity per mL: mean of each VOI on every scan (its own contours), every kinetic method, against the
    mean of the MIM map in the VOI of scan 1. MIM registers the scans and fits every voxel: an independent
    calculation, not a ground truth.
+C. Absorbed dose against the participants of the challenge (task 4: the same scans and contours).
 
   python tools/validate_snmmi_patients.py --data <data>
 """
@@ -35,6 +36,15 @@ from rsw.suv import read_dicom_series  # noqa: E402
 OUT = ROOT / "validation" / "snmmi_patients"
 PUBLISHED = {(4, "liver"): 1959, (4, "spleen"): 247, (4, "kidneys"): 467, (4, "lesion1"): 107, (4, "lesion2"): 3,
              (6, "liver"): 1693, (6, "kidneys"): 229, (6, "lesion1"): 11, (6, "lesion2"): 3, (6, "lesion3"): 68, (6, "lesion4"): 22}
+
+# Task 4 of the challenge (all SPECT/CT scans, contours given: what is done here): first quartile, median and third
+# quartile of the absorbed doses (Gy) of the participants. Brosch-Lenz et al., J Nucl Med 2023;64:1109, supplemental
+# table 1 (CC BY 4.0).
+TASK4 = {(4, "liver"): (1.42, 2.10, 2.61), (4, "spleen"): (3.14, 3.50, 5.21), (4, "rtkidney"): (2.56, 2.67, 3.45),
+         (4, "ltkidney"): (2.60, 2.80, 3.70), (4, "lesion1"): (19.12, 21.00, 25.06), (4, "lesion2"): (29.95, 40.09, 47.06),
+         (6, "liver"): (1.58, 1.65, 1.87), (6, "rtkidney"): (4.49, 5.09, 5.59), (6, "ltkidney"): (3.35, 3.60, 4.26),
+         (6, "lesion1"): (2.80, 3.27, 3.60), (6, "lesion2"): (25.13, 35.93, 42.09), (6, "lesion3"): (2.86, 3.17, 3.44),
+         (6, "lesion4"): (3.48, 4.14, 4.50)}
 
 
 def find(root: Path, patient: int, *tail) -> Path:
@@ -87,6 +97,7 @@ def main():
             r0 = float(mim[m].mean()) / 3600 / 1e6                                    # Bq s/mL -> MBq h/mL
             row = {"patient": p, "target": name, "volume_ml": np.mean([x["mask_ml"] for x in masks if x["patient"] == p and x["target"] == name]),
                    "dose_mim_Gy": r0 * per_g}
+            row["dose_monoexp_Gy"] = ds.time_integrated_activity(q.hours, q.MBq_per_ml, "monoexp", 159.53)["tia_MBq_h"] * per_g
             for method in ds.METHODS:
                 r = ds.time_integrated_activity(q.hours, q.MBq_per_ml, method, 159.53)
                 row[f"{method}_pct"] = 100 * (r["tia_MBq_h"] / r0 - 1)
@@ -104,6 +115,19 @@ def main():
             ours -= vol[p, "lesion1"] + vol[p, "lesion2"]
         rows.append({"patient": p, "target": t, "published_ml": pub, "pysegment_ml": ours})
     volumes = pd.DataFrame(rows)
+    rows = []
+    for (p, t), (q1, med, q3) in TASK4.items():
+        r = tia[(tia.patient == p) & (tia.target == t)].iloc[0]
+        d = r.dose_Gy
+        row = {"patient": p, "target": t, "volume_ml": r.volume_ml, "dose_Gy": d, "dose_monoexp_Gy": r.dose_monoexp_Gy, "participants_q1": q1,
+               "participants_median": med, "participants_q3": q3, "difference_to_median_pct": 100 * (d / med - 1),
+               "monoexp_to_median_pct": 100 * (r.dose_monoexp_Gy / med - 1), "inside_quartiles": q1 <= d <= q3}
+        if t == "liver":                                     # some participants took the liver without its lesions
+            les = tia[(tia.patient == p) & tia.target.isin(["lesion1", "lesion2"])]
+            row["dose_without_lesions_Gy"] = (d * r.volume_ml - (les.dose_Gy * les.volume_ml).sum()) / (r.volume_ml - les.volume_ml.sum())
+        rows.append(row)
+    task4 = pd.DataFrame(rows)
+    task4.round(3).to_csv(OUT / "dose_vs_participants.csv", index=False)
     masks.round(4).to_csv(OUT / "masks_vs_mim.csv", index=False)
     volumes.round(1).to_csv(OUT / "volumes_vs_published.csv", index=False)
     tia.round(3).to_csv(OUT / "tia_vs_mim.csv", index=False)
@@ -112,11 +136,14 @@ def main():
     big = tia[tia.volume_ml >= 3.5]
     info = {"version": APP_VERSION, "commit": commit, "all_masks_inside_mim": bool(masks.ours_inside_mim.all()),
             "min_dice_touched_vs_mim": float(masks.dice_touched_voxels_vs_mim.min()),
+            "task4": {"inside_quartiles": f"{int(task4.inside_quartiles.sum())} of {len(task4)}",
+                      "largest_difference_to_median_pct": float(task4.difference_to_median_pct.abs().max()),
+                      "monoexp_largest_difference_pct": float(task4.monoexp_to_median_pct.abs().max())},
             "targets_from_11_ml": {m: {"mean_abs_pct": float(big[f"{m}_pct"].abs().mean()), "max_abs_pct": float(big[f"{m}_pct"].abs().max())}
                                    for m in ds.METHODS}}
     (OUT / "summary.json").write_text(json.dumps(info, indent=1), encoding="utf-8")
     with pd.option_context("display.width", 260, "display.max_columns", 30):
-        print(pd.DataFrame(scans).round(2), "\n\n", volumes.round(1), "\n\n", tia.round(1), "\n\n", json.dumps(info, indent=1))
+        print(pd.DataFrame(scans).round(2), "\n\n", volumes.round(1), "\n\n", tia.round(1), "\n\n", task4.round(2), "\n\n", json.dumps(info, indent=1))
 
 
 if __name__ == "__main__":

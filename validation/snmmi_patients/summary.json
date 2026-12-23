@@ -1,8 +1,13 @@
 {
  "version": "0.1.2",
- "commit": "23d580b",
+ "commit": "ea95980",
  "all_masks_inside_mim": true,
  "min_dice_touched_vs_mim": 0.989669287245793,
+ "task4": {
+  "inside_quartiles": "12 of 13",
+  "largest_difference_to_median_pct": 9.517299334037421,
+  "monoexp_largest_difference_pct": 17.403745522432157
+ },
  "targets_from_11_ml": {
   "trapezoid_effective": {
    "mean_abs_pct": 9.295127091286794,

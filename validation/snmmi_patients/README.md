@@ -55,6 +55,35 @@ Doses: local deposition, density 1 g/mL, no partial-volume correction; "MIM" = t
 Targets of 11 mL and more: mean absolute difference 4.4 % (largest 7.7 %) with lines to the peak + one exponential, 5.7 % (15.6 %) with one
 exponential, 9.3 % (17.5 %) with trapezoids, 12.7 % (29.6 %) with two exponentials (four points for four parameters).
 
+## C. Absorbed dose against the participants of the challenge
+
+Task 4 of the challenge is what is done here: all SPECT/CT scans, contours given. Median and quartiles of the participants:
+Brosch-Lenz et al., J Nucl Med 2023;64:1109, supplemental table 1 (CC BY 4.0).
+
+| Target | Volume (mL) | PySegment (Gy) | Participants, median [quartiles] (Gy) | Difference to the median |
+|---|---|---|---|---|
+| P4 liver* | 2069 | 2.29 | 2.10 [1.42–2.61] | +9 % |
+| P4 spleen | 247 | 3.48 | 3.50 [3.14–5.21] | 0 % |
+| P4 right kidney | 229 | 2.52 | 2.67 [2.56–3.45] | −6 % |
+| P4 left kidney | 239 | 2.66 | 2.80 [2.60–3.70] | −5 % |
+| P4 lesion 1 | 107 | 20.7 | 21.0 [19.1–25.1] | −2 % |
+| P4 lesion 2 | 2.9 | 43.9 | 40.1 [30.0–47.1] | +10 % |
+| P6 liver* | 1708 | 1.66 | 1.65 [1.58–1.87] | 0 % |
+| P6 right kidney | 152 | 5.23 | 5.09 [4.49–5.59] | +3 % |
+| P6 left kidney | 77 | 3.69 | 3.60 [3.35–4.26] | +3 % |
+| P6 lesion 1 | 11 | 3.46 | 3.27 [2.80–3.60] | +6 % |
+| P6 lesion 2 | 3.1 | 38.0 | 35.9 [25.1–42.1] | +6 % |
+| P6 lesion 3 | 68 | 3.15 | 3.17 [2.86–3.44] | −1 % |
+| P6 lesion 4 | 22 | 4.34 | 4.14 [3.48–4.50] | +5 % |
+
+All 13 doses are within 10 % of the median and 12 lie between the quartiles (the right kidney of patient 4 is 0.04 Gy below).
+With one exponential the largest difference is 17 % and all 13 lie between the quartiles.
+
+\* whole contour. Without its two lesions the liver of patient 4 gets 1.23 Gy, that of patient 6 1.58 Gy. The wide quartiles of patient
+4 probably come from participants who did and who did not subtract the lesions.
+
+For the two 3 mL lesions the participants themselves are far apart (quartiles about −25 to +17 % and −30 to +17 % around the median).
+
 ## What this does and does not show
 
 - Two independent calculations (mean of the VOI on every scan; registered scans fitted voxel by voxel in MIM) agree within 8 %
@@ -63,5 +92,6 @@ exponential, 9.3 % (17.5 %) with trapezoids, 12.7 % (29.6 %) with two exponentia
   activity between the first two scans. Its better agreement is therefore not an independent confirmation.
 - The two lesions of 3 mL differ by 17 and 36 %. In patient 4 the activity of lesion 2 falls slower than Lu-177 can decay, so
   the measurement itself is inconsistent at this size: these are the lesions PySegment labels *uncertain*.
-- **Still to do:** comparison with the doses of the challenge participants, partial-volume correction with the measured
+- The participants' median is a consensus, not the true dose; most of them share the same limits (no partial-volume correction).
+- **Still to do:** partial-volume correction with the measured
   resolution of this system, and more patients.
