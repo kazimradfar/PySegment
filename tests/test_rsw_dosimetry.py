@@ -235,3 +235,22 @@ def test_tail_never_decays_slower_than_physical_decay():
     area = 24 * 50 / 2 + 72 * (50 + 30) / 2 + 72 * (30 + 29.9) / 2
     assert abs(r["tia_MBq_h"] - (area + 29.9 / lam)) < 1e-6
     assert any("slower than physical decay" in n for n in r["notes"])
+
+
+def test_monoexp_is_never_slower_than_physical_decay():
+    t = np.array([4.0, 28.0, 103.0, 124.0])
+    r = ds.time_integrated_activity(t, [1.46, 1.92, 1.51, 1.40], "monoexp", 159.53)             # small lesion, noisy
+    assert r["t_eff_h"] == pytest.approx(159.53) and any("impossible" in n for n in r["notes"]) and any("rises" in n for n in r["notes"])
+    exact = ds.time_integrated_activity(t, 10 * 2 ** (-t / 159.53), "monoexp", 159.53)
+    assert exact["tia_MBq_h"] == pytest.approx(10 * 159.53 / np.log(2), rel=1e-6)
+
+
+def test_peak_monoexp_with_uptake_phase():
+    lam = np.log(2) / 70.0
+    t = np.array([4.0, 24.0, 96.0, 168.0])
+    a = np.r_[6.0, 10 * np.exp(-lam * (t[1:] - 24.0))]
+    r = ds.time_integrated_activity(t, a, "peak_monoexp")
+    assert r["tia_MBq_h"] == pytest.approx(0.5 * 4 * 6 + 0.5 * 20 * (6 + 10) + 10 / lam, rel=1e-6)
+    assert r["t_eff_h"] == pytest.approx(70.0, rel=1e-6)
+    with pytest.raises(ValueError, match="later scan"):
+        ds.time_integrated_activity([4.0, 24.0], [5.0, 9.0], "peak_monoexp")

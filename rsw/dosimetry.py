@@ -57,6 +57,7 @@ METHODS = {
     "trapezoid_effective": "Trapezoids, then decay after the last point with the effective rate from the last two points",
     "trapezoid_physical": "Trapezoids, then physical decay only after the last point (no biological clearance)",
     "monoexp": "One exponential fitted to all points (log-linear least squares), integrated from time 0",
+    "peak_monoexp": "Straight lines up to the highest point, then one exponential fitted to the points from there on (uptake phase)",
     "biexp": "Sum of two exponentials fitted to all points (needs 4 or more points), integrated from time 0",
 }
 
@@ -81,17 +82,38 @@ def time_integrated_activity(times_h, acts_mbq, method: str = "trapezoid_effecti
             raise ValueError("the exponential fit needs activities above zero")
         slope, intercept = np.polyfit(t, np.log(a), 1)
         lam = -slope
+        if int(np.argmax(a)) > 0:
+            notes.append("the activity still rises after the first scan: use 'straight lines up to the highest point'")
         if lam <= 0:
             raise ValueError("the activity does not decrease, so no exponential fit is possible")
         a0 = float(np.exp(intercept))
         pred = intercept + slope * t
         ss_res, ss_tot = float(np.sum((np.log(a) - pred) ** 2)), float(np.sum((np.log(a) - np.log(a).mean()) ** 2))
         r2 = 1.0 - ss_res / ss_tot if ss_tot > 0 else 1.0
-        if lam < lam_phys:
-            notes.append("fitted clearance is slower than physical decay; check the data")
+        if lam < lam_phys:                                    # impossible: the best curve with physical decay only instead
+            lam = lam_phys
+            a0 = float(np.exp(np.mean(np.log(a) + lam * t)))
+            pred = np.log(a0) - lam * t
+            r2 = 1.0 - float(np.sum((np.log(a) - pred) ** 2)) / ss_tot if ss_tot > 0 else 1.0
+            notes.append("the points fall slower than physical decay, which is impossible (uptake phase, noise or an unsteady "
+                         "outline): physical decay used; check the data")
         if len(t) == 2:
             notes.append("two points fit exactly; the uncertainty is large")
         return {"tia_MBq_h": a0 / lam, "t_eff_h": float(np.log(2.0) / lam), "r2": r2, "method": method, "notes": notes}
+    if method == "peak_monoexp":
+        k = int(np.argmax(a))
+        if len(t) - k < 2:
+            raise ValueError("the last scan has the highest activity: a later scan is needed")
+        r = time_integrated_activity(t[k:], a[k:], "monoexp", half_life_h)
+        lam = np.log(2.0) / r["t_eff_h"]
+        at_peak = r["tia_MBq_h"] * lam * np.exp(-lam * t[k])                       # fitted activity at the time of the peak
+        tt, aa = np.r_[t[:k], t[k]], np.r_[a[:k], at_peak]
+        if from_zero and t[0] > 0:
+            tt, aa = np.r_[0.0, tt], np.r_[0.0, aa]
+            notes.append("activity assumed to rise linearly from zero at time 0 to the first measurement")
+        rise = float(np.sum((aa[1:] + aa[:-1]) / 2.0 * np.diff(tt)))
+        return {"tia_MBq_h": rise + float(at_peak / lam), "t_eff_h": r["t_eff_h"], "r2": r["r2"], "method": method,
+                "notes": notes + r["notes"]}
     if method == "biexp":
         if len(t) < 4 or np.any(a <= 0):
             raise ValueError("the two-exponential fit needs at least 4 points with activity above zero")

@@ -106,6 +106,27 @@ def _inside(contours, x: np.ndarray, y: np.ndarray) -> np.ndarray:
     return odd
 
 
+def _bitmap(contours, x0: float, y0: float, h: float, nx: int, ny: int) -> np.ndarray:
+    """Even-odd filled contours of one plane as pixels of size ``h`` (uint8, y, x), tested at the pixel centres."""
+    toggle = np.zeros((ny, nx + 1), np.int32)
+    for pts in contours:
+        x1, y1 = pts[:, 0], pts[:, 1]
+        x2, y2 = np.roll(x1, -1), np.roll(y1, -1)
+        top, low = np.maximum(y1, y2), np.minimum(y1, y2)
+        r1 = np.clip(np.ceil((low - y0) / h - 0.5), 0, ny).astype(np.int64)         # rows whose centre the edge crosses:
+        r2 = np.clip(np.ceil((top - y0) / h - 0.5), 0, ny).astype(np.int64)         # low <= centre < top
+        n = r2 - r1
+        e = np.repeat(np.arange(len(pts)), n)
+        if not e.size:
+            continue
+        rows = r1[e] + np.arange(e.size) - np.repeat(np.cumsum(n) - n, n)
+        yc = y0 + (rows + 0.5) * h
+        xc = x1[e] + (yc - y1[e]) * (x2[e] - x1[e]) / (y2[e] - y1[e])
+        cols = np.clip(np.ceil((xc - x0) / h - 0.5), 0, nx).astype(np.int64)        # pixels right of the crossing change
+        np.add.at(toggle, (rows, cols), 1)
+    return (np.cumsum(toggle, axis=1)[:, :nx] % 2).astype(np.uint8)
+
+
 def _slabs(planes: list, default_mm: float) -> tuple[list, float]:
     """(lower, upper) z of the slab of each plane and the usual plane distance."""
     d = np.diff(planes)
@@ -148,9 +169,9 @@ def coverage(s: Structure, geo: Geometry, subdivide: int | None = None, default_
     ``subdivide``: sampling points per voxel and axis (None = by size). Raises ValueError when the structure has no contours."""
     if not s.contours:
         raise ValueError(f"{s.name}: {s.problem or 'no contours'}")
-    if subdivide is None:                    # points at most 0.5 mm apart for small structures, 5 per axis for large ones
-        small = contour_volume_ml(s, default_step_mm) < 20.0
-        subdivide = int(np.clip(np.ceil(max(geo.spacing) / 0.5), 3, 12)) if small else 5
+    if subdivide is None:                    # points at most 0.5 mm apart for small structures, 1 mm for large ones
+        step = 0.5 if contour_volume_ml(s, default_step_mm) < 20.0 else 1.0
+        subdivide = int(np.clip(np.ceil(max(geo.spacing) / step), 3, 12))
     planes = s.planes
     slabs, _ = _slabs(planes, default_step_mm)
     by_plane = {z: [p for q, p in s.contours if abs(q - z) < 0.01] for z in planes}
@@ -168,17 +189,27 @@ def coverage(s: Structure, geo: Geometry, subdivide: int | None = None, default_
     out = np.zeros(tuple(size[::-1]), np.float32)
     if np.any(b <= a):
         return out                                                                  # outside the image
+    # every plane once as a fine bitmap; the sampling points are then only looked up
+    area = float(np.prod(hi_mm[:2] - lo_mm[:2]))
+    h = max(min(geo.spacing) / subdivide / 2.0, float(np.sqrt(area * len(planes) / 1.5e8)))
+    x0, y0 = lo_mm[0] - h, lo_mm[1] - h
+    nx, ny = (int(np.ceil((hi_mm[k] - lo_mm[k]) / h)) + 3 for k in (0, 1))
+    maps = np.stack([_bitmap(by_plane[z], x0, y0, h, nx, ny) for z in planes])
+    lower, upper = np.array([v[0] for v in slabs]), np.array([v[1] for v in slabs])
     off = (np.arange(subdivide) + 0.5) / subdivide - 0.5
     iz, iy, ix = np.meshgrid(*(np.arange(a[k], b[k]) for k in (2, 1, 0)), indexing="ij")
-    vox = np.stack([ix.ravel(), iy.ravel(), iz.ravel()]).astype(float)
+    vox = np.stack([ix.ravel(), iy.ravel(), iz.ravel()]).astype(np.float64)
+    first = m @ vox + org[:, None]
     hits = np.zeros(vox.shape[1], np.int32)
     for dz in off:
         for dy in off:
             for dx in off:
-                p = m @ (vox + np.array([[dx], [dy], [dz]])) + org[:, None]
-                for z, (lo, hi) in zip(planes, slabs):
-                    k = np.flatnonzero((p[2] >= lo) & (p[2] < hi))
-                    if k.size:
-                        hits[k[_inside(by_plane[z], p[0, k], p[1, k])]] += 1
+                p = first + (m @ np.array([dx, dy, dz]))[:, None]
+                k = np.searchsorted(lower, p[2], side="right") - 1                  # slab that contains the point
+                c = np.floor((p[0] - x0) / h).astype(np.int64)
+                r = np.floor((p[1] - y0) / h).astype(np.int64)
+                ok = (k >= 0) & (c >= 0) & (c < nx) & (r >= 0) & (r < ny)
+                ok[ok] = p[2, ok] < upper[k[ok]]
+                hits[ok] += maps[k[ok], r[ok], c[ok]]
     out[a[2]:b[2], a[1]:b[1], a[0]:b[0]] = (hits / subdivide ** 3).reshape(iz.shape)
     return out

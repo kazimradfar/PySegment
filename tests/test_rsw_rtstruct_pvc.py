@@ -123,9 +123,9 @@ def test_contours_follow_a_registered_image():
 SP, C = (4.8,) * 3, (92.0, 90.5, 91.4)
 
 
-@pytest.mark.parametrize("ml, tol", [(3.0, 0.07), (11.0, 0.05), (107.0, 0.02)])
+@pytest.mark.parametrize("ml, tol", [(3.0, 0.03), (11.0, 0.02), (107.0, 0.02)])
 def test_correction_recovers_the_true_activity(ml, tol):
-    img, m = image_of([(C, radius(ml), 20.0)], 1.0), sphere_mask(C, radius(ml))
+    img, m = image_of([(C, radius(ml), 20.0)], 1.0), sphere_cover(C, radius(ml))
     g = pvc.gtm_range(img, m, SP, 12.0)
     assert g["mean"] < 0.85 * 20 and g["corrected"] == pytest.approx(20.0, rel=tol)
     assert g["background"] == pytest.approx(1.0, abs=0.15)
