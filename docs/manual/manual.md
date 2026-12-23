@@ -1,11 +1,11 @@
 ---
 title: "PySegment User Manual"
-subtitle: "Version 0.1.2: segmentation, radiomics, registration and radionuclide dosimetry for PET/CT and SPECT/CT"
+subtitle: "Version 0.2.0: segmentation, radiomics, registration and radionuclide dosimetry for PET/CT and SPECT/CT"
 author: 'Kazim Radfar, Habibeh Vosoughi, Elmira Yazdani and Mohammad Reza Ay`\\[6pt]\small`{=latex} Department of Medical Physics and Biomedical Engineering, School of Medicine,`\\\small`{=latex} Tehran University of Medical Sciences'
-date: "November 2026"
+date: "December 2026"
 ---
 
-Software: https://github.com/kazimradfar/PySegment · Archived version: https://doi.org/10.5281/zenodo.24463598 · Licence: MIT
+Software: https://github.com/kazimradfar/PySegment · Archived versions: https://doi.org/10.5281/zenodo.24463598 (0.1.2; newer ones are linked there) · Licence: MIT
 
 > **Research use only.** PySegment is not a medical device. It must not be used for diagnosis, treatment planning or any other clinical decision. Every result should be checked by a qualified person.
 
@@ -19,13 +19,13 @@ The program was written for research in radioligand therapy (for example [¹⁷�
 
 Every module that produces a number has been validated against public reference data (IBSI, QIBA digital reference objects, real PET/CT/MR studies with known transforms, the POPI 4D CT model, ICRP 107 and EANM S-values). The scripts and results are part of the repository (folder `validation`), and Section 15 summarises them.
 
-**How to cite.** Please cite the archived version, https://doi.org/10.5281/zenodo.24463598, and the accompanying article once it is published.
+**How to cite.** Please cite the archived version that you used (Zenodo, https://doi.org/10.5281/zenodo.24463598 leads to all versions), and the accompanying article once it is published.
 
 # Installation
 
 ## Windows installer (recommended)
 
-1. Open https://github.com/kazimradfar/PySegment/releases and download `PySegment_Setup_v0.1.2.exe` (about 160 MB).
+1. Open https://github.com/kazimradfar/PySegment/releases and download `PySegment_Setup_v0.2.0.exe` (about 160 MB).
 2. Run it. Administrator rights are not needed; the program is installed for the current user.
 3. Read and accept the MIT licence, choose the folder and finish. A shortcut *PySegment* appears in the Start menu.
 
@@ -397,6 +397,7 @@ Every module that produces a reportable number was compared with public referenc
 | Registration | 51 PET/CT/MR studies with known transforms; POPI 4D CT | median 0.17–0.79 mm; 1.25 mm in test patients |
 | SPECT counts | analytic phantom | exact; counts conserved within 0.1 % |
 | RTSTRUCT, partial volume | analytic and digital spheres (0.3 to 107 mL, 12 mm FWHM) | mask volume within 1 % (CT grid); corrected mean within 4 % at every position |
+| Absorbed dose in patients | two Lu-177 patients of the SNMMI dosimetry challenge, 13 organs and lesions | all within 10 % of the median of the challenge participants |
 | Nuclear data, S-values | ICRP 107; EANM / IDAC-Dose 2.1 | within 0.16 %; within 1 % for compact organs |
 | Agreement metrics | exact geometry; SimpleITK, MedPy, pingouin | identical |
 

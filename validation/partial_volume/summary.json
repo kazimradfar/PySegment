@@ -1,6 +1,6 @@
 {
- "version": "0.1.2",
- "commit": "23d580b",
+ "version": "0.2.0",
+ "commit": "069164f",
  "python": "3.13.18",
  "fwhm_mm": 12.0,
  "voxel_mm": 4.8,

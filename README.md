@@ -148,7 +148,8 @@ rsw.spec        PyInstaller specification
 
 ## Citing PySegment
 
-A paper describing PySegment and its validation is in preparation. Until it is published, please cite this repository:
+A paper describing PySegment and its validation is in preparation. Until it is published, please cite this repository and the DOI
+of the version you used (every release is archived on [Zenodo](https://doi.org/10.5281/zenodo.24463598)):
 
 ```bibtex
 @software{radfar_pysegment,
@@ -156,8 +157,7 @@ A paper describing PySegment and its validation is in preparation. Until it is p
   title   = {PySegment: an open-source desktop workstation for PET/CT segmentation, radiomics,
              registration and radionuclide dosimetry},
   year    = {2026},
-  version = {0.1.2},
-  doi     = {10.5281/zenodo.24463598},
+  version = {0.2.0},
   url     = {https://github.com/kazimradfar/PySegment},
   license = {MIT}
 }
@@ -171,7 +171,9 @@ elastix / itk-elastix and PyRadiomics; see [`rsw/THIRD_PARTY_NOTICES.txt`](rsw/T
 
 Public reference data used for the validation were made available by the Image Biomarker Standardisation Initiative,
 the QIBA / University of Washington digital reference objects, CREATIS and the Léon Bérard Cancer Centre (POPI) and
-the contributors of the TCIA soft-tissue sarcoma collection.
+the contributors of the TCIA soft-tissue sarcoma collection. The two Lu-177 patients come from the University of
+Michigan (SNMMI dosimetry challenge, Deep Blue Data; research use only, acknowledgment in
+[`validation/snmmi_patients`](validation/snmmi_patients/README.md)).
 
 **Author:** Kazim Radfar, Medical Physics, Tehran University of Medical Sciences.
 Questions and bug reports: please open an [issue](../../issues).
