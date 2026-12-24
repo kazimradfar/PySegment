@@ -59,6 +59,9 @@ computer and collects or transmits nothing. Give the privacy policy.
 **Screenshots** (`docs/manual/img/`, synthetic patient): `01_main_segment.png`, `05_radiomics_tab.png`, `03_roi_tab.png`,
 `08_registration.png`, `09_dosimetry.png`
 
+**Store logos** (`docs/store/logos/`, made by `tools/make_store_logos.py`): `poster_art_1440x2160.png` (2:3), `box_art_2160x2160.png`
+(1:1) and `app_tile_icon_300x300.png` (app tile icon)
+
 **Copyright and licence**: © 2026 Kazim Radfar, MIT licence. Additional licence terms:
 `https://github.com/kazimradfar/PySegment/blob/main/LICENSE`
 
